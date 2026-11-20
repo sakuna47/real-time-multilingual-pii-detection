@@ -15,7 +15,7 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 6 | Pilot (62 records) + human review | done |
 | 7 | Checks, splits, hard negatives, review sheet export/import | done; **LLM judge not built** |
 | 8 | Stage 1 (~1,000 records, local) + human review | done |
-| 9 | **Stage 2 on Colab** (Nemotron 2,500 + WildChat ~900 + Aya) | **in progress / uncertain — see below** |
+| 9 | Stage 2 on Colab (Nemotron + WildChat + Aya), merged locally | **done** — Sri Lankan dataset complete (see "Dataset assessment") |
 | 10 | Phase 2: AI4Privacy → v1 migration and translation through the same engine | not started |
 | 11 | Detector training (XLM-R stage 2/3, GLiNER), learning curve | not started |
 
@@ -24,11 +24,19 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 ### On the user's PC (`./data`, not in git)
 | Set | Records | Review status |
 |---|---:|---|
-| `generated/sri_lankan/nemotron` | 885 | 74 human_verified, 807 auto_passed, 4 auto_failed (low code-mixing) |
-| `generated/sri_lankan/wildchat` | 91 | 34 human_verified, 57 auto_passed |
-| `generated/sri_lankan/aya` | 27 | 10 human_verified, 17 auto_passed |
-| `generated/sri_lankan/negatives` (hard negatives) | 1,600 | 19 human_verified, 1,579 auto_passed, 2 auto_failed |
+| `generated/sri_lankan/nemotron` | 2,707 | 74 human_verified, 2,596 auto_passed, 37 auto_failed (low code-mixing) |
+| `generated/sri_lankan/wildchat` | 600 | 34 human_verified, 564 auto_passed, 2 auto_failed |
+| `generated/sri_lankan/aya` | 32 | 10 human_verified, 21 auto_passed, 1 auto_failed |
+| `generated/sri_lankan/negatives` (hard negatives) | 2,165 | 19 human_verified, 2,144 auto_passed, 2 auto_failed |
+| `splits/sri_lankan` | 5,462 | train 4,362 / dev 550 / test 550 (by group; 42 auto_failed dropped) |
+| `splits/multiner` | 11,508 | all test (external) |
 | `sources/` | Nemotron 5k-per-split sample, WildChat 1 shard, Aya, multiNER, code-mix, FLORES | — |
+
+**Merged 2026-11-20:** the Colab stage-2 output (`data.tar.gz`, 3,814 records) was merged into the local set
+(2,603). 912 ids existed in both (same source record + variety; 311 of them re-translated with different text):
+the local record was kept so human verdicts survive. 1 Aya hard negative was a masked-text duplicate and was
+dropped. Result: 5,504 records, no duplicate ids, no duplicate text; all files pass the validator.
+Pre-merge backup: `data/backup_pre_merge_20261120/`. The 2,901 new records are not human-reviewed yet.
 
 All 137 human-reviewed records were accepted by one reviewer (pseudonym `a1`), no issues flagged.
 Review CSVs: `data/review/review_20261120T1006_a1.csv`, `review_20261120T1046_a1.csv`.
@@ -77,7 +85,45 @@ reused for free; only the unfinished part is paid. Do not use chunking for this 
    checks → review sheet → the user reviews → `review_import` → splits. Report cost after each.
 4. Local copy: data generated on Colab lives on Drive; if work moves back to the PC, download it into `./data`.
 
+## Dataset assessment (2026-11-20, after the user finished the Sri Lankan part)
+
+`data/splits/sri_lankan`: **4,362 / 550 / 550** (5,462). All files pass `python -m src.pii_data`; 0 duplicate
+texts; 0 groups crossing splits; all 78 tests pass.
+- 3,299 PII records (Nemotron 2,670, WildChat 598, Aya 31) + 2,163 hard negatives (40% of the set; plan was
+  15–20%, down-sample at training time). External test: `splits/multiner` 11,508.
+- Varieties: si 674, ta 665, si-rom 513, si-en 488, ta-en 480, ta-rom 479.
+- PII records containing each label: PERSON 66%, EMAIL 45%, ADDRESS 36%, PHONE 34%, LOCATION 29%, DOB 15%,
+  ID_NUMBER 12%, USERNAME 9%, PASSWORD 6%, IP 3%. NIC spans: 227 NIC_NEW + 205 NIC_OLD (thin for the headline PII).
+- Translators: 2,300 records `deepseek:deepseek-flash`, 999 `vertex:gemini-3.5-flash`.
+- 143 PII records still contain obvious US context words (USA, California, SSN, `$`): fix or drop before training.
+- Human review: 137 records (2.5%), single reviewer, all accepted; the 2,901 merged records are unreviewed.
+
+**Next (whole FYP):** AI4Privacy → v1 migration (no LLM), regex layer (NIC/+94/email), XLM-R training
+(AI4Privacy stage 2 → Sri Lankan stage 3) with learning curve, GLiNER/Presidio baselines, implicit-PII
+classifier, SHAP, FastAPI + Chrome extension, evaluation. None started.
+
 ## Known gaps and backlog
+
+- **Audit of merged set (2026-11-20, no LLM):**
+  - **Two translators mixed:** all 2,901 merged records (archive run) used `deepseek:deepseek-flash` for
+    translator/codemixer/inserter; the 2,603 local ones used `vertex:gemini-3.5-flash` (the DECISIONS choice).
+    FLORES chrF++ DeepSeek 49.2 si / 50.7 ta vs Gemini 50.7 / 52.6. Record `generation.models` says which.
+  - **FIXED (filler 1.1) — gender mismatch:** persona sex was random. Now `src/translate/gender.py` reads
+    titles next to a name and (single-person records) he/she/self words from the translation and the English
+    source; cue words in `resources/sl/gender_cues.csv` (**Sinhala/Tamil cues need native review**).
+    Mismatches in records with a clear pronoun: 19/36 → 0/36 (3 left flagged were audit false positives).
+  - **FIXED (filler 1.1) — repeated address:** Nemotron `postcode` fields (labelled ADDRESS) were filled with a
+    whole address. Now `mask` marks them `part=postcode` and fill writes only a postcode; different
+    placeholders of ADDRESS/LOCATION/PHONE/EMAIL/USERNAME/IP never get the same text. Repeated-address
+    records: 261 → 22. Most postcodes are synthetic (`address:postcode_only_synthetic`, 317) because
+    `places.csv` has few postcodes, so they need not match the city.
+  - **Re-fill done 2026-11-20** with `python -m src.translate.refill data/generated/sri_lankan` (no LLM):
+    537 records re-filled, 2,684 unchanged, 118 human-reviewed left untouched. Records whose source is not
+    in local `data/sources` (2/3) get postcode slots by a position rule (95% precision, 86% recall on the
+    1/3 with sources). Checks, validator and splits re-run: 5,462 pass, splits 4,362/550/550.
+  - **Foreign context left:** US words (Maricopa, California, Mexican, SSN…) remain in 111/2,336 new vs
+    9/1,003 old positive records: DeepSeek localises less.
+  - Minor: 7 unlabeled source emails (john.doe@…), private IPs inside URLs unlabeled (by design).
 
 - **LLM judge step not implemented.** Role `judge` (`vertex:gemini-3.5-flash-lite`, Flex) is configured;
   `src/validate/judge.py` and `prompts/judge_v1.md` do not exist yet. Estimated cost ≈ $0.40 per 1,000 records.

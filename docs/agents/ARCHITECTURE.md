@@ -86,5 +86,5 @@ disk and is copied to Drive every 5 minutes by `src/common/colab.py`).
 
 ## Tests
 
-`tests/test_*.py` (71 tests, offline): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
+`tests/test_*.py` (78 tests, offline): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
 translation engine, validation/splits/negatives. Run with the venv Python; pytest is not installed.

@@ -51,6 +51,7 @@ py -m src.translate.benchmark --models vertex:gemini-3.5-flash --langs si,ta --l
 ## 4. After generation (free)
 
 ```bash
+py -m src.translate.refill data/generated/sri_lankan --dry-run  # re-fill values after fill.py fixes (no LLM; skips human-reviewed)
 py -m src.validate.checks data/generated/sri_lankan              # -> data/validated (keeps review verdicts)
 py -m src.validate.review_export data/validated/sri_lankan --per-group 5 --negatives --out data/review/stageN.html
 #   user opens the HTML in a browser, marks records, clicks Export CSV
