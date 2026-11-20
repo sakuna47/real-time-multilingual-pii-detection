@@ -196,6 +196,84 @@ def test_variety_assignment_is_stable_and_follows_mix():
     assert assign_variety({"id": "aya:ta:1", "language": {"primary": "ta"}}, ["si"], mix, 1).lang == "ta"
 
 
+PERSON_SLOT = {"label": "PERSON", "subtype": None, "entity": "p1", "part": "full"}
+
+
+def _first_names(filled):
+    return [s["value"].split()[0] for s in filled["spans"] if s["label"] == "PERSON"]
+
+
+def test_persona_sex_follows_pronoun():
+    cases = [("si", "{PERSON_1} ගුරුවරියකි. ඇය පාසලේ උගන්වයි.", "Nimali", "නිමාලි"),
+             ("si", "{PERSON_1} ගුරුවරයෙකි. ඔහු පාසලේ උගන්වයි.", "Kasun", "කසුන්"),
+             ("ta-rom", "{PERSON_1} oru teacher. aval school la padippikiraar.", "Nimali", "Nimali")]
+    for code, text, latin, native in cases:
+        for k in range(15):
+            filled, err = fill(text, {"{PERSON_1}": PERSON_SLOT}, varieties.get(code), FACTORY, seed_key=f"g:{k}")
+            assert err is None, err
+            first = _first_names(filled)[0]
+            assert first in (latin, native) or first == latin[0] + ".", (text, first)
+
+
+def test_english_source_pronoun_is_used_as_context():
+    for k in range(15):
+        filled, _ = fill("{PERSON_1} පාසලේ උගන්වයි.", {"{PERSON_1}": PERSON_SLOT}, varieties.get("si"), FACTORY,
+                         seed_key=f"ctx:{k}", context=("Jane teaches at the school. She is kind.",))
+        assert _first_names(filled)[0] in ("Nimali", "නිමාලි", "N."), filled["text"]
+
+
+def test_title_sets_sex_per_person_and_pronoun_ignored_with_two_people():
+    slots = {"{PERSON_1}": PERSON_SLOT, "{PERSON_2}": {**PERSON_SLOT, "entity": "p2"}}
+    for k in range(15):
+        filled, _ = fill("Mrs. {PERSON_1} met Mr. {PERSON_2}. He was late.", slots, varieties.get("si-rom"),
+                         FACTORY, seed_key=f"t:{k}")
+        a, b = _first_names(filled)
+        assert a in ("Nimali", "N.") and b in ("Kasun", "K."), (a, b)
+
+
+def test_no_cue_keeps_random_persona():
+    k = 7
+    p = FACTORY.make(k)
+    assert FACTORY.make(k, female=p.female) == p
+    assert FACTORY.make(k, female=not p.female).female != p.female
+
+
+def test_distinct_placeholders_get_distinct_values():
+    slots = {"{ADDRESS_1}": {"label": "ADDRESS", "subtype": None, "entity": "primary"},
+             "{ADDRESS_2}": {"label": "ADDRESS", "subtype": None, "entity": "primary"},
+             "{PHONE_1}": {"label": "PHONE", "subtype": None, "entity": "primary"},
+             "{PHONE_2}": {"label": "PHONE", "subtype": None, "entity": "primary"}}
+    for k in range(20):
+        filled, err = fill("Home {ADDRESS_1}, office {ADDRESS_2}. Call {PHONE_1} or {PHONE_2}.", slots,
+                           varieties.get("si-rom"), FACTORY, seed_key=f"d:{k}")
+        assert err is None
+        vals = [s["value"] for s in filled["spans"]]
+        assert vals[0] != vals[1] and vals[2] != vals[3], vals
+
+
+def test_postcode_field_gets_only_a_postcode():
+    text = "Street: 1 Main St\nCity: Austin\nZIP: 73301"
+    rec = {"text": text, "spans": [
+        {"start": 8, "end": 17, "label": "ADDRESS", "value": "1 Main St", "source_labels": ["street_address"]},
+        {"start": 24, "end": 30, "label": "LOCATION", "value": "Austin", "source_labels": ["city"]},
+        {"start": 36, "end": 41, "label": "ADDRESS", "value": "73301", "source_labels": ["postcode"]}]}
+    m = mask(rec)
+    assert m.slots["{ADDRESS_2}"].part == "postcode" and m.slots["{ADDRESS_1}"].part == "full"
+    slots = {k: s.to_dict() for k, s in m.slots.items()}
+    filled, err = fill("වීදිය: {ADDRESS_1}\nනගරය: {LOCATION_1}\nතැපැල් කේතය: {ADDRESS_2}", slots,
+                       varieties.get("si"), FACTORY, seed_key="pc")
+    assert err is None
+    street, city, pc = [s["value"] for s in filled["spans"]]
+    assert pc == "20000" and pc not in street and street != pc, filled["text"]
+
+
+def test_refill_guesses_postcode_tokens():
+    from src.translate.refill import guess_postcodes
+    assert guess_postcodes("{ADDRESS_1}, {LOCATION_1}, Western Province, {ADDRESS_2}") == {"{ADDRESS_2}"}
+    assert guess_postcodes("Postal Code: {ADDRESS_1}") == {"{ADDRESS_1}"}
+    assert guess_postcodes("Home {ADDRESS_1}. Office {ADDRESS_2}.") == set()
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in sorted(globals().items()):

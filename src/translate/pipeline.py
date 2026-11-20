@@ -285,7 +285,8 @@ def _process(todo: list[dict], *, llms: dict, langs: list[str], batch_size: int,
         if "fail" in t:
             out.reject(rec, v, *t["fail"], run)
             continue
-        filled, err = fill(t["text"], t["slots"], v, factory, seed_key=f"{seed}:{rec['id']}")
+        filled, err = fill(t["text"], t["slots"], v, factory, seed_key=f"{seed}:{rec['id']}",
+                           context=(rec.get("text") or "",))
         if err:
             out.reject(rec, v, "fill", err, run)
             continue

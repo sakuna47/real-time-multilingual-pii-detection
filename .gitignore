@@ -5,6 +5,8 @@
 data/
 *.sqlite
 *.sqlite-journal
+*.tar.gz
+*.zip
 
 # python
 __pycache__/

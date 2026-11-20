@@ -100,6 +100,8 @@ def mask(record: dict) -> Masked:
                 ekey, part = links[s["value"]]
             else:
                 ekey, part = "primary", "full"   # non-name values belong to the main persona
+                if s["label"] == "ADDRESS" and set(s.get("source_labels") or []) == {"postcode"}:
+                    part = "postcode"            # fill writes a postcode here, not a whole address
             ent = "primary" if ekey == "primary" else entity_ids.setdefault(ekey, f"p{len(entity_ids) + 1}")
             slots[tok] = Slot(label=s["label"], subtype=s.get("subtype"), entity=ent, part=part,
                               original=s["value"])

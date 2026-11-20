@@ -3,7 +3,9 @@
 Placeholders are replaced left to right; each value's start/end is recorded while the
 string is built, so spans are correct by construction. The same placeholder always gets
 the same text. Each person entity gets its own persona; values not tied to a name use the
-first person's persona, so NIC, date of birth and sex agree within a record.
+first person's persona, so NIC, date of birth and sex agree within a record. A persona's sex
+follows the text when it says he/she (see gender.py); different placeholders of one label never
+get the same text; a source postcode field gets a postcode, not a whole address.
 """
 
 from __future__ import annotations
@@ -18,8 +20,14 @@ from ..sl_gen import nic as nicmod
 from ..sl_gen import values
 from ..sl_gen.personas import PersonaFactory
 from ..sl_gen.varieties import Variety
+from . import gender
 from . import placeholders as ph
 
+# 1.1: persona sex from he/she cues, distinct values per placeholder, postcode-only fields
+FILLER_VERSION = "1.1"
+
+# labels where two different placeholders must not get the same text
+DISTINCT_LABELS = {"ADDRESS", "LOCATION", "PHONE", "EMAIL", "USERNAME", "IP_ADDRESS"}
 
 ID_SUBTYPE_BY_FORMAT = {"nic:old": "NIC_OLD", "nic:new": "NIC_NEW", "id:passport": "PASSPORT",
                         "id:driving_licence": "DRIVING_LICENCE"}
@@ -29,9 +37,10 @@ def _k(*parts: str) -> int:
     return int(hashlib.sha256(":".join(parts).encode()).hexdigest()[:12], 16)
 
 
-def fill(text: str, slots: dict[str, dict], v: Variety, factory: PersonaFactory, *, seed_key: str
-         ) -> tuple[dict | None, str | None]:
-    """Returns ({text, spans, language, persona_ids, formats, tags}, None) or (None, reason)."""
+def fill(text: str, slots: dict[str, dict], v: Variety, factory: PersonaFactory, *, seed_key: str,
+         context: tuple[str, ...] = ()) -> tuple[dict | None, str | None]:
+    """Returns ({text, spans, language, persona_ids, formats, tags}, None) or (None, reason).
+    `context`: other texts about the same record (the English source) used only for he/she cues."""
     found = ph.find(text)
     if not found:
         return None, "fill: no placeholders"
@@ -48,7 +57,8 @@ def fill(text: str, slots: dict[str, dict], v: Variety, factory: PersonaFactory,
         if e not in order:
             order.append(e)
     people = [e for e in order if e != "primary"]
-    personas = {e: factory.make(_k(seed_key, e) % 1_000_000) for e in people}
+    sex = gender.hints(text, found, slots, context)     # entity -> female, where the text says so
+    personas = {e: factory.make(_k(seed_key, e) % 1_000_000, female=sex.get(e)) for e in people}
     personas["primary"] = personas[people[0]] if people else factory.make(_k(seed_key, "primary") % 1_000_000)
 
     rng = random.Random(_k(seed_key, "values"))
@@ -67,6 +77,17 @@ def fill(text: str, slots: dict[str, dict], v: Variety, factory: PersonaFactory,
             val, fmt = values.render(label, s.get("subtype"), personas[s["entity"]], v, rng,
                                      s.get("part", "full"), script_of[s["entity"]],
                                      include_city=s["entity"] not in city_elsewhere)
+            # different placeholders stand for different values in the source ("home" and "office"
+            # address): if this one came out the same as an earlier one, use another persona's value
+            taken = {rendered[t][0] for t in rendered if slots[t]["label"] == label}
+            tries = 0
+            while label in DISTINCT_LABELS and unicodedata.normalize("NFC", val) in taken and tries < 8:
+                tries += 1
+                alt = factory.make(_k(seed_key, s["entity"], tok, str(tries)) % 1_000_000,
+                                   female=personas[s["entity"]].female)
+                val, fmt = values.render(label, s.get("subtype"), alt, v, rng, s.get("part", "full"),
+                                         script_of[s["entity"]],
+                                         include_city=s["entity"] not in city_elsewhere)
             rendered[tok] = (unicodedata.normalize("NFC", val), fmt)
         val, fmt = rendered[tok]
         s = slots[tok]
@@ -123,7 +144,7 @@ def build_record(*, filled: dict, source: dict, variety: Variety, method: str, m
                    "template_id": None, "license": (source.get("origin") or {}).get("license")},
         "generation": {"pipeline": "src.translate.pipeline", "pipeline_version": pipeline_version,
                        "git_commit": git_commit(), "seed": seed, "created_at": utc_now(), "models": models,
-                       "filler": {"name": "src.sl_gen.values", "version": "1.0"},
+                       "filler": {"name": "src.sl_gen.values", "version": FILLER_VERSION},
                        "persona_id": filled["persona_ids"][0] if filled["persona_ids"] else None},
         "validation": {"status": "auto_passed",
                        "checks": {"placeholders_preserved": True, "spans_match": True, "script_ok": True}},

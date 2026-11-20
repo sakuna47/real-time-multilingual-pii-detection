@@ -89,6 +89,14 @@ def address_value(p: Persona, v: Variety, rng: random.Random, col: str | None = 
     return text, f"address:{col}" + ("_postcode" if with_pc else "") + ("" if include_city else "_nocity")
 
 
+def postcode_value(p: Persona, rng: random.Random) -> tuple[str, str]:
+    """A source 'postcode' field (labelled ADDRESS): only the code, never a whole address."""
+    pc = (p.place.get("postcode") or "").strip()
+    if pc:
+        return pc, "address:postcode_only"
+    return f"{rng.randint(10, 96)}{rng.randint(0, 9)}00", "address:postcode_only_synthetic"
+
+
 def script_for(v: Variety, rng: random.Random) -> str:
     """Pick the script column once per person, so one record writes a person consistently."""
     return _script_col(v, rng)
@@ -113,6 +121,8 @@ def render(label: str, subtype: str | None, p: Persona, v: Variety, rng: random.
     if label == "EMAIL":
         return p.email, "email"
     if label == "ADDRESS":
+        if part == "postcode":
+            return postcode_value(p, rng)
         return address_value(p, v, rng, col, include_city)
     if label == "LOCATION":
         col = col or _script_col(v, rng)

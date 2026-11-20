@@ -95,9 +95,12 @@ class PersonaFactory:
         self.area_by_place = {r["area"].lower(): r["code"] for r in load("phone_codes", resources_dir)
                               if r["type"] == "landline"}
 
-    def make(self, k: int) -> Persona:
+    def make(self, k: int, female: bool | None = None) -> Persona:
+        """Persona k. `female` forces the sex (when the text says he/she); the random draw is
+        still taken, so every other value of an unforced persona stays the same."""
         rng = random.Random(f"{self.seed}:{k}")
-        female = rng.random() < 0.5
+        drawn = rng.random() < 0.5
+        female = drawn if female is None else female
         dob = _dob(rng)
         first = dict(rng.choice(self.first_by_gender[female]))
         last = dict(rng.choice(self.surnames))
