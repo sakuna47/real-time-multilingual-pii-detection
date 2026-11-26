@@ -102,7 +102,31 @@ Rules, enforced by the validator:
 | `PASSWORD` | — | |
 | `IP_ADDRESS` | — | |
 
-Candidates for `v2` (not valid yet): `BANK_ACCOUNT`, `CARD_NUMBER`, `VEHICLE_NUMBER`, `ORGANIZATION`.
+### Label set `v2` (spec 1.2)
+
+`v2` = every `v1` label and subtype, plus the three below. It is additive: a `v1` record is still valid, and
+old records keep `"label_set": "v1"`. A record that uses a new label must say `"label_set": "v2"`.
+
+| Label | Subtypes | Detector | Notes |
+|---|---|---|---|
+| `BANK_ACCOUNT` | — | ner | Account number digits only; a bank name written before it is outside the span |
+| `CREDIT_CARD` | `NUMBER`, `CVV` | regex | Payment card number (Luhn-valid) or its CVV. Covers debit cards too |
+| `VEHICLE_NUMBER` | `PLATE`, `CHASSIS` | regex | Sri Lankan registration plate (`WP CAB-1234`, `CAB-1234`, `19-1234`, `12 ශ්‍රී 3456`) or chassis/VIN |
+
+**Detector.** `src/pii_data/record.py` has `LABEL_INFO` (label → category, detector). `ner` labels are learned by
+XLM-R; `regex` labels are detected only by the L1 regex engine. All the other v1 labels are `ner`.
+
+**Training-time mapping** (`training_label(span, target)` in `record.py`):
+
+| target | Mapping |
+|---|---|
+| `xlmr` | `ID_NUMBER` + `NIC_OLD`/`NIC_NEW` → `NIC`; other `ID_NUMBER` → `ID_NUMBER`; `CREDIT_CARD`, `VEHICLE_NUMBER` → O. The 12 XLM-R types: NIC, PHONE, EMAIL, IP_ADDRESS, PERSON, ADDRESS, LOCATION, DOB, ID_NUMBER, BANK_ACCOUNT, USERNAME, PASSWORD |
+| `regex` | NIC, PHONE, EMAIL, `CREDIT_CARD`/`NUMBER`, `VEHICLE_NUMBER`/`PLATE`; everything else → O (a bare CVV or chassis number is not regex-detectable) |
+
+NIC stays a subtype of `ID_NUMBER` in storage, so the data never needs rewriting if the mapping changes.
+
+Candidate for a later label set (not valid yet): `ORGANIZATION`. Sensitive attributes (ethnicity, religion,
+political view, sexuality, health) are out of scope (DECISIONS 2026-11-21) and stay O.
 
 ### Span boundary guidelines
 
@@ -275,7 +299,7 @@ No field was renamed or removed, so 1.0 readers still work.
 | `value_formats` | translation engine | surface form of each filled value, e.g. `phone:intl_spaced`, `dob:long_sinhala` |
 | `persona_ids` | translation engine | fake personas behind the values |
 | `masked_target` | translation engine | the translated text with placeholders, before filling (for review) |
-| `unmapped_labels` | Nemotron importer | source PII types that v1 has no label for |
+| `unmapped_labels` | Nemotron importer | source PII types the label set has no label for |
 | `distractor_kind` | negatives | which distractor clause was added |
 
 **Tags**
@@ -286,7 +310,7 @@ No field was renamed or removed, so 1.0 readers still work.
 | `nic_dob_consistent` | the NIC in the text encodes the date of birth and sex used in the same record |
 | `placeholder_inserted` | an LLM added placeholders to a real prompt that had none (WildChat, Aya) |
 | `needs_placeholders` | imported real prompt with no spans yet (input to placeholder insertion) |
-| `has_unmapped_pii` | contains PII types v1 cannot label; excluded from translation |
+| `has_unmapped_pii` | contains PII types the label set cannot label; excluded from translation |
 | `upstream_redacted` | WildChat flagged the conversation as PII-redacted |
 | `loc_generic` | multiNER LOCATION spans mark any place, not only places tied to a person |
 | `auto_lang` | language block set from scripts detected in the text |
@@ -294,7 +318,17 @@ No field was renamed or removed, so 1.0 readers still work.
 
 **Distractor kind used by the negatives generator:** a tracking number shaped like a phone number is stored as `reference_number`.
 
-**Validation checks** (`src/validate/checks.py`) are written to `validation.checks` under these names: `schema`, `no_placeholders`, `variety_scripts`, `nic_format`, `nic_dob`, `phone_format`, `email_format`, `cmi` / `cmi_value`, `duplicate_text`.
+**Validation checks** (`src/validate/checks.py`) are written to `validation.checks` under these names: `schema`, `no_placeholders`, `variety_scripts`, `nic_format`, `nic_dob`, `phone_format`, `email_format`, `cmi` / `cmi_value`, `duplicate_text`; since 1.2 also `card_luhn`, `vehicle_format`, `bank_account_format`.
+
+**Value formats added in 1.2** (`ext.value_formats`): `bank:plain|grouped|dashed` (`+named_<script>` when a bank
+name was written before the span), `card:<visa|mastercard|amex>_<spaced|dashed|plain>`, `card:cvv`,
+`vehicle:province_<sep>`, `vehicle:no_province_<sep>`, `vehicle:numeric_old_<sep>`, `vehicle:sri_old`,
+`vehicle:chassis_frame|vin` (`<sep>` = `dash|space|none`).
+
+**Hard negatives for v2 types** (`python -m src.sl_gen.negatives --v2`, folder `negatives_v2/`): card-shaped
+order numbers that fail the Luhn check (`reference_number`), plate-shaped batch codes (`product_code`),
+account-shaped receipt numbers (`invoice_number`). `ext.distractor_kind` is `order_number_card`,
+`batch_code_plate` or `receipt_number_account`. No new distractor kind.
 
 ## 13. Changelog
 
@@ -302,3 +336,4 @@ No field was renamed or removed, so 1.0 readers still work.
 |---|---|---|
 | 1.0 | 2026-11-20 | First version |
 | 1.1 | 2026-11-20 | Documented `ext.variety`, pipeline `ext` keys, tags and check names (§12). Additive only |
+| 1.2 | 2026-11-20 | Label set `v2`: `BANK_ACCOUNT`, `CREDIT_CARD` (NUMBER/CVV), `VEHICLE_NUMBER` (PLATE/CHASSIS); `LABEL_INFO` detector map and `training_label()` (NIC split out for XLM-R; regex-only labels → O). The v2 candidate `CARD_NUMBER` was renamed `CREDIT_CARD`. New checks, value formats and v2 hard negatives (§12). JSON Schema accepts `label_set` v1 or v2. Additive only: v1 records stay valid |

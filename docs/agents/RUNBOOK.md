@@ -48,6 +48,18 @@ py -m src.translate.benchmark --models vertex:gemini-3.5-flash --langs si,ta --l
 `--limit N` = first N in stable order (older stages). Re-running a command resumes; cached answers are free
 **only if** batch size, chunk size, prompts and models are unchanged.
 
+### Label set v2 records (bank accounts, cards, vehicle numbers) with DeepSeek
+
+```bash
+py -m src.llm.cost                                   # providers.deepseek.remaining_usd must cover the run
+py -m src.translate.pipeline --source nemotron --new 2000 --chunk 300    --labels BANK_ACCOUNT,CREDIT_CARD,VEHICLE_NUMBER    --models translator=deepseek:deepseek-flash,codemixer=deepseek:deepseek-flash,inserter=deepseek:deepseek-flash
+py -m src.sl_gen.negatives --v2 --n 150              # free: v2 look-alike hard negatives
+py -m src.validate.review_export data/validated/sri_lankan --labels BANK_ACCOUNT,CREDIT_CARD,VEHICLE_NUMBER
+```
+
+Add `--dry-run` to test without paying. The DeepSeek balance is read from `[budget.providers.deepseek]` in
+`configs/llm.toml` (`credits_usd`, and `since` = time of the last top-up, so older calls are not counted).
+
 ## 4. After generation (free)
 
 ```bash

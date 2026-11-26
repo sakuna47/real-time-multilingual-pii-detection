@@ -1,4 +1,4 @@
-# Status (last updated 2026-11-20)
+# Status (last updated 2026-11-21)
 
 Update this file whenever a meaningful step finishes. Numbers below are exact unless marked "estimate".
 
@@ -18,6 +18,7 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 9 | Stage 2 on Colab (Nemotron + WildChat + Aya), merged locally | **done** — Sri Lankan dataset complete (see "Dataset assessment") |
 | 10 | Phase 2: AI4Privacy → v1 migration and translation through the same engine | not started |
 | 11 | Detector training (XLM-R stage 2/3, GLiNER), learning curve | not started |
+| 12 | Label set v2 (BANK_ACCOUNT, CREDIT_CARD, VEHICLE_NUMBER): code, tests, re-import, DeepSeek run, checks, splits | **done**; 1,974 v2 records **not human-reviewed yet** (sheet `data/review/v2_types.html`) |
 
 ## Data that exists
 
@@ -28,7 +29,9 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | `generated/sri_lankan/wildchat` | 600 | 34 human_verified, 564 auto_passed, 2 auto_failed |
 | `generated/sri_lankan/aya` | 32 | 10 human_verified, 21 auto_passed, 1 auto_failed |
 | `generated/sri_lankan/negatives` (hard negatives) | 2,165 | 19 human_verified, 2,144 auto_passed, 2 auto_failed |
-| `splits/sri_lankan` | 5,462 | train 4,362 / dev 550 / test 550 (by group; 42 auto_failed dropped) |
+| `generated/sri_lankan/nemotron` (label set v2 part) | 1,974 | 1,926 auto_passed, 48 auto_failed (low code-mixing); unreviewed |
+| `generated/sri_lankan/negatives_v2` | 600 | v2 look-alikes (150 each si, ta, si-en, si-rom); unreviewed |
+| `splits/sri_lankan` | 7,759 | train 6,192 / dev 778 / test 789 (by group; 319 auto_failed dropped: low code-mixing, foreign context, "loan card"). Pre-v2 splits backed up in `data/backup_pre_v2_20261120/splits` |
 | `splits/multiner` | 11,508 | all test (external) |
 | `sources/` | Nemotron 5k-per-split sample, WildChat 1 shard, Aya, multiNER, code-mix, FLORES | — |
 
@@ -46,6 +49,42 @@ Review CSVs: `data/review/review_20261120T1006_a1.csv`, `review_20261120T1046_a1
 - Full imports: **Nemotron 87,498 records** (43,435 train + 44,063 test), **WildChat 4,537 English prompts**
   (3 shards; no Sinhala/Tamil prompts in them).
 - Possibly the Nemotron stage-2 output (see below).
+
+## Label set v2 (2026-11-20)
+
+- Code: `record.py` v2 + `LABEL_INFO` + `training_label()`; generators `src/sl_gen/bank.py`, `card.py`,
+  `vehicle.py`; `resources/sl/banks.csv` (**Sinhala/Tamil bank names need native review**); Nemotron mapping;
+  fill 1.2; pipeline `--labels` / `--models`; per-provider budgets in `cost.py`; checks `card_luhn`,
+  `vehicle_format`, `bank_account_format`; review export `--labels`; `negatives --v2` (**new clause wording
+  needs native review**). Spec 1.2. Tests: 98 (20 new), all pass.
+- Existing data untouched: refill dry run on `generated/sri_lankan` = 3,221 unchanged, 118 human-reviewed kept.
+- Local Nemotron source re-imported with the v2 mapping (`--limit 30000`, 49,108 records). Backup of the old
+  sample: `data/backup_pre_v2_20261120/sources/nemotron_pii`. Usable records containing a v2 type: **5,239**
+  (cards 2,222, vehicles 2,184, accounts 1,362). All 2,160 old clean sources are still present.
+- Dry run (scratch data root, 60 records, all six varieties): 0 rejected; every v2 span passes its check.
+- **Drive/Colab still has the v1 import and none of the v2 records.** The v2 data exists only on this PC.
+  Before a Colab v2 run, re-import there: `python -m src.sources.run nemotron --limit 30000 --max-chars 1500`.
+- **Paid run done 2026-11-20 (DeepSeek `deepseek-flash`, thinking disabled, off-peak):**
+  - 6-record smoke run with thinking ON (default): ~2,500 output tokens/record. Thinking is now disabled
+    via `role_extra` in `configs/llm.toml`: ~780 in + ~700 out tokens/record.
+  - Main run `--new 1989`: 1,963 written, 26 rejected (24 code-mix, 2 translate), 29 min. Total v2 records 1,974.
+  - Cost: report estimate $1.67 (peak price); **actual DeepSeek charge $0.75** (balance $2.69 → $1.94, off-peak).
+    DeepSeek balance left: **$1.94**. Google credit untouched (≈ $10.14).
+- v2 records: CREDIT_CARD/NUMBER 703, CREDIT_CARD/CVV 314, VEHICLE_NUMBER/PLATE 620, VEHICLE_NUMBER/CHASSIS 727,
+  BANK_ACCOUNT 488 (records containing each). All `card_luhn`, `vehicle_format`, `bank_account_format` checks pass.
+  48 v2 records failed only the code-mixing index (`cmi`).
+- Checks + validator: 8,078 validated records, all files valid; 137 human verdicts kept. Splits re-made:
+  every old record kept its split and text; 0 groups cross splits; 0 duplicate texts.
+- **Seen in the smoke sample:** Singlish sometimes renders "credit/debit card" as "loan/debit card" (ණය = loan/credit).
+- **Cleanup 2026-11-21 (no LLM):** two new checks in `checks.py`. `localised` (Nemotron-derived records only: USA,
+  US states, SSN, `$` amounts, US nationalities left outside PII values) flagged 217; `card_term` ("loan/debit
+  card" in mixed/romanised text) flagged 14. They are auto_failed and out of the splits; a human pass overrides
+  them (1 human-verified record kept). Native-script US names (e.g. ඇමරිකා) are not detected yet.
+- **Gaps left (whole dataset):** no hard negatives for `ta-en`/`ta-rom` (no real Tamil-English base corpus yet);
+  only 12% of PII records are real prompts (WildChat/Aya), the rest Nemotron documents; human review is
+  being organised by the user with native speakers.
+- **Next:** the user reviews `data/review/v2_types.html` (48 records, 8 per variety) → `review_import`; review the
+  agent-written Sinhala/Tamil in `resources/sl/banks.csv` and the `CLAUSES_V2` wording in `src/sl_gen/negatives.py`.
 
 ## Open situation: Colab Nemotron stage-2 run
 
@@ -67,6 +106,7 @@ reused for free; only the unfinished part is paid. Do not use chunking for this 
 
 ## Budget
 
+- DeepSeek (separate prepaid balance, `[budget.providers.deepseek]`): **$1.94** left after the v2 run (2026-11-20).
 - Credit: **$17.37** Google Developer Program credits on the project's billing account (expire Aug/Sep 2027).
 - Spent before stage 2 (call log, list price): **$7.23**; remaining then **$10.14**.
 - Stage 2 Nemotron estimate: **≈ $5.30** (Flex tier ≈ $2.10 per 1,000 records). Actual: check the Drive call log.
@@ -84,6 +124,25 @@ reused for free; only the unfinished part is paid. Do not use chunking for this 
 3. When resumed later: WildChat `--new 3000` and Aya `--new 200` (chunked, default `--chunk 300`), then
    checks → review sheet → the user reviews → `review_import` → splits. Report cost after each.
 4. Local copy: data generated on Colab lives on Drive; if work moves back to the PC, download it into `./data`.
+
+## Gap fixes 2026-11-26 (off-peak DeepSeek run + free fixes)
+
+- **Off-peak run** (`scripts/offpeak_run.ps1`, Windows task, 15:35–16:19): DeepSeek balance $3.63 → $2.84 (≈ $0.80).
+  Nemotron ID/IP records 1,763 written (37 rejected); WildChat +208; Tamil code-mixed negatives
+  (`negatives_ta_mix/`, LLM code-mixed Aya bases, tag `llm_codemixed_base`) 543.
+- **Name pools:** ~20% of names/places reserved for validate/test (`personas.name_pool`, `pool_for` by split);
+  all unreviewed records re-filled (`refill --name-pools`). Test values seen in train: PERSON 22% → 3.0%,
+  LOCATION 12% → 0.5%, NIC 0%. Remainder = 18 human-reviewed test records (never re-filled); ADDRESS 7.9%
+  (only 10 street stems).
+- **TIN:** `ID_NUMBER/OTHER` (Nemotron tax_id) is filled as a 9-digit Sri Lankan TIN. Test: NIC 53 → 159,
+  IP 18 → 83, non-NIC ID 0 → 25 (all TIN; no passport/driving licence yet).
+- **Template hold-out:** `negatives.HELDOUT` wordings for every kind × 6 varieties; validate/test negatives use
+  them (`make`, and `--rewrite-heldout` rewrote 652 existing records in place, no LLM; 4 reviewed kept).
+  Test negatives using a training template: 100% → 3 records. Backup: `data/backup_pre_heldout_20261126-163742/`.
+  **HELDOUT and CLAUSES_TA_MIX wordings need native review.**
+- Splits now 8,122 / 1,014 / 1,036 (validate file is still named `dev.jsonl`; user prefers "validate").
+- **Still open:** source balance (88% Nemotron; ~3,000 more WildChat prompts on Drive), passports/licences
+  (AI4Privacy importer), native review of the test split, then freeze.
 
 ## Dataset assessment (2026-11-20, after the user finished the Sri Lankan part)
 
