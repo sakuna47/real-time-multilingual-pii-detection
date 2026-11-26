@@ -5,6 +5,8 @@
     python -m src.translate.pipeline --source aya --limit 10
     python -m src.translate.pipeline --source nemotron --limit 20 --dry-run      # offline, fake model
     python -m src.translate.pipeline --source nemotron --new 2500                # N more, skipping done/rejected
+    python -m src.translate.pipeline --source nemotron --new 2000 --labels BANK_ACCOUNT,CREDIT_CARD,VEHICLE_NUMBER
+        --models translator=deepseek:deepseek-flash,codemixer=deepseek:deepseek-flash,inserter=deepseek:deepseek-flash
 
 Flow per record:
   spans (Nemotron)          mask -> translate -> [code-mix] -> fill
@@ -32,10 +34,11 @@ from pathlib import Path
 from ..common.paths import data_root, sources_dir
 from ..common.runinfo import run_id as make_run_id
 from ..llm import get_llm
+from ..llm.config import load_config
 from ..llm.mock import MockClient
 from ..pii_data.manifest import write_manifest
 from ..sl_gen import varieties
-from ..sl_gen.personas import PersonaFactory
+from ..sl_gen.personas import PersonaFactory, pool_for
 from . import steps
 from .fill import build_record, fill
 from .mask import mask
@@ -80,7 +83,8 @@ def output_id(rec: dict, v: varieties.Variety) -> str:
 
 
 def load_source(name: str, *, limit: int | None, seed: int, all_aya: bool = False,
-                max_chars: int = 1200) -> list[dict]:
+                max_chars: int = 1200, labels: set[str] | None = None) -> list[dict]:
+    """`labels`: keep only records with at least one span of these labels (e.g. the v2 types)."""
     rows = []
     for folder, fname in SOURCES[name]:
         path = sources_dir(folder) / fname
@@ -93,6 +97,8 @@ def load_source(name: str, *, limit: int | None, seed: int, all_aya: bool = Fals
             if name == "nemotron" and ("has_unmapped_pii" in r["tags"] or not r["spans"]):
                 continue
             if name == "aya" and not all_aya and "personal_intent" not in r["tags"]:
+                continue
+            if labels and not any(s["label"] in labels for s in r["spans"]):
                 continue
             rows.append(r)
     if not rows:
@@ -150,23 +156,29 @@ class Out:
 
 def run(source: str, *, limit: int | None, langs: list[str], mix: dict[str, float], seed: int,
         batch_size: int, workers: int, dry_run: bool, all_aya: bool = False,
-        min_budget_usd: float | None = 1.0, new: int | None = None, chunk: int = 300) -> Counter:
+        min_budget_usd: float | None = 1.0, new: int | None = None, chunk: int = 300,
+        labels: set[str] | None = None, models: dict[str, str] | None = None,
+        name_pools: bool = True) -> Counter:
+    roles = ("inserter", "translator", "codemixer")
+    cfg = load_config(overrides=models or None)
+    providers = {cfg.role(r).model.split(":", 1)[0] for r in roles}
+    print("models: " + ", ".join(f"{r}={cfg.role(r).model}" for r in roles), flush=True)
     if not dry_run and min_budget_usd is not None:
-        from ..common.paths import logs_dir
-        from ..llm.cost import report
-        log = logs_dir() / "llm_calls.jsonl"
-        remaining = report(log).get("remaining_usd") if log.exists() else None
+        remaining = _remaining(providers)
         if remaining is not None and remaining < min_budget_usd:
-            raise SystemExit(f"stopping: estimated remaining credit ${remaining} is below ${min_budget_usd} "
-                             "(python -m src.llm.cost; change --min-budget to override)")
-        print(f"estimated remaining credit: ${remaining}", flush=True)
+            raise SystemExit(f"stopping: estimated remaining credit ${remaining} ({'/'.join(sorted(providers))}) "
+                             f"is below ${min_budget_usd} (python -m src.llm.cost; change --min-budget to override)")
+        print(f"estimated remaining credit ({'/'.join(sorted(providers))}): ${remaining}", flush=True)
     run = make_run_id(f"tr-{source}")
     client = MockClient(handler=steps.dry_run_handler) if dry_run else None
-    llms = {role: get_llm(role, dry_run=dry_run, run_id=run, provider_client=client)
-            for role in ("inserter", "translator", "codemixer")}
-    factory = PersonaFactory(seed=seed)
-    if len(factory.surnames) < 50:
-        print(f"warning: only {len(factory.surnames)} surnames have all three spellings; run "
+    llms = {role: get_llm(role, config=cfg, dry_run=dry_run, run_id=run, provider_client=client)
+            for role in roles}
+    # name pools: dev/test records only use held-out names/places, train records only the rest
+    factory = ({p: PersonaFactory(seed=seed, pool=p) for p in ("train", "heldout")} if name_pools
+               else PersonaFactory(seed=seed))
+    probe = factory["train"] if name_pools else factory
+    if len(probe.surnames) < 50:
+        print(f"warning: only {len(probe.surnames)} surnames have all three spellings; run "
               "`python -m src.sl_gen.run fill-scripts` and review resources/sl before a real run", flush=True)
     out = Out(source)
 
@@ -174,7 +186,7 @@ def run(source: str, *, limit: int | None, langs: list[str], mix: dict[str, floa
     # --new N: walk the whole source in stable hash order and take the first N records that were
     # neither written nor rejected for a content reason before (API errors are retried).
     skip_rejected = out.content_rejections() if new else set()
-    for rec in load_source(source, limit=None if new else limit, seed=seed, all_aya=all_aya):
+    for rec in load_source(source, limit=None if new else limit, seed=seed, all_aya=all_aya, labels=labels):
         v = assign_variety(rec, langs, mix, seed)
         if output_id(rec, v) in out.existing:
             out.stats["skipped:already_done"] += 1
@@ -204,7 +216,7 @@ def run(source: str, *, limit: int | None, langs: list[str], mix: dict[str, floa
         print(f"[{done}/{len(todo)}] written {written}, rejected {rejected}, "
               f"this run ${cost:.2f}, {mins:.1f} min", flush=True)
         if not dry_run and min_budget_usd is not None and done < len(todo):
-            left = _remaining()
+            left = _remaining(providers)
             if left is not None and left < min_budget_usd:
                 print(f"stopping early: estimated remaining credit ${left} is below ${min_budget_usd}. "
                       "Re-run later with the same command to continue.", flush=True)
@@ -212,15 +224,15 @@ def run(source: str, *, limit: int | None, langs: list[str], mix: dict[str, floa
     out.close()
     write_manifest(out.dir, dataset=f"sri_lankan/{source}",
                    config={"langs": langs, "mix": mix, "seed": seed, "pipeline_version": PIPELINE_VERSION,
-                           "dry_run": dry_run})
+                           "dry_run": dry_run, "labels": sorted(labels or []),
+                           "models": {r: cfg.role(r).model for r in roles}})
     return out.stats
 
 
-def _remaining() -> float | None:
+def _remaining(providers: set[str]) -> float | None:
     from ..common.paths import logs_dir
-    from ..llm.cost import report
-    log = logs_dir() / "llm_calls.jsonl"
-    return report(log).get("remaining_usd") if log.exists() else None
+    from ..llm.cost import remaining_for
+    return remaining_for(logs_dir() / "llm_calls.jsonl", providers)
 
 
 def _run_cost(run_id: str) -> float:
@@ -231,7 +243,7 @@ def _run_cost(run_id: str) -> float:
 
 
 def _process(todo: list[dict], *, llms: dict, langs: list[str], batch_size: int, workers: int, seed: int,
-             factory: PersonaFactory, out: "Out", run: str) -> None:
+             factory: "PersonaFactory | dict[str, PersonaFactory]", out: "Out", run: str) -> None:
     """Steps 1-4 for one chunk of records; results are written through `out`."""
     # 1. mask (spans) or insert placeholders (no spans)
     to_insert = [t for t in todo if not t["rec"]["spans"]]
@@ -285,7 +297,8 @@ def _process(todo: list[dict], *, llms: dict, langs: list[str], batch_size: int,
         if "fail" in t:
             out.reject(rec, v, *t["fail"], run)
             continue
-        filled, err = fill(t["text"], t["slots"], v, factory, seed_key=f"{seed}:{rec['id']}",
+        fac = factory[pool_for(rec["id"])] if isinstance(factory, dict) else factory   # group = source id
+        filled, err = fill(t["text"], t["slots"], v, fac, seed_key=f"{seed}:{rec['id']}",
                            context=(rec.get("text") or "",))
         if err:
             out.reject(rec, v, "fill", err, run)
@@ -299,6 +312,29 @@ def _process(todo: list[dict], *, llms: dict, langs: list[str], batch_size: int,
             out.reject(rec, v, "validate", "; ".join(made["validation"]["checks"]["errors"]), run)
             continue
         out.write(made)
+
+
+def _label_list(s: str | None) -> set[str] | None:
+    if not s:
+        return None
+    from ..pii_data.record import LABEL_SETS, LATEST_LABEL_SET
+    labels = {x.strip() for x in s.split(",") if x.strip()}
+    bad = labels - set(LABEL_SETS[LATEST_LABEL_SET])
+    if bad:
+        raise SystemExit(f"--labels: unknown {sorted(bad)}")
+    return labels
+
+
+def _models(s: str | None) -> dict[str, str] | None:
+    if not s:
+        return None
+    out = {}
+    for part in s.split(","):
+        role, _, spec = part.partition("=")
+        if not spec or ":" not in spec:
+            raise SystemExit(f"--models: expected role=provider:model, got {part!r}")
+        out[role.strip()] = spec.strip()
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -316,13 +352,20 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="offline fake model (tests the pipeline only)")
     ap.add_argument("--chunk", type=int, default=300,
                     help="process and write this many records at a time (0 = all at once, the old behaviour)")
+    ap.add_argument("--labels", default=None,
+                    help="only source records with a span of one of these labels, e.g. BANK_ACCOUNT,CREDIT_CARD")
+    ap.add_argument("--models", default=None,
+                    help="role=provider:model overrides, e.g. translator=deepseek:deepseek-flash,codemixer=...")
+    ap.add_argument("--no-name-pools", action="store_true",
+                    help="use all names for every record (old behaviour; default keeps test names out of training)")
     ap.add_argument("--min-budget", type=float, default=1.0,
                     help="refuse to start if estimated remaining credit (src.llm.cost) is below this, USD")
     args = ap.parse_args(argv)
     stats = run(args.source, limit=args.limit, langs=[l.strip() for l in args.langs.split(",")],
                 mix=parse_mix(args.mix), seed=args.seed, batch_size=args.batch_size, workers=args.workers,
                 dry_run=args.dry_run, all_aya=args.all_aya, min_budget_usd=args.min_budget,
-                new=args.new, chunk=args.chunk)
+                new=args.new, chunk=args.chunk, labels=_label_list(args.labels),
+                models=_models(args.models), name_pools=not args.no_name_pools)
     print(json.dumps(dict(sorted(stats.items())), indent=2))
     return 0
 

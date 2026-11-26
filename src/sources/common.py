@@ -40,10 +40,10 @@ def language_block(primary: str, text: str, other_latin: str = "en") -> dict:
 def base_record(*, rid: str, text: str, spans: list[dict], lang: dict, domain: str,
                 dataset: str, source_id: str, license: str, pipeline: str,
                 region: str | None = None, group: str | None = None, tags: list[str] | None = None,
-                ext: dict | None = None) -> dict:
+                ext: dict | None = None, label_set: str = "v1") -> dict:
     return {
         "schema_version": SCHEMA_VERSION, "id": rid, "text": text, "spans": spans,
-        "label_set": "v1", "language": lang, "domain": domain, "region": region,
+        "label_set": label_set, "language": lang, "domain": domain, "region": region,
         "origin": {"method": "original", "dataset": dataset, "source_id": source_id,
                    "parent_id": None, "template_id": None, "license": license},
         "generation": {"pipeline": pipeline, "pipeline_version": "1.0", "git_commit": git_commit(),

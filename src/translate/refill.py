@@ -29,7 +29,7 @@ from ..common.runinfo import utc_now
 from ..pii_data.manifest import write_manifest
 from ..pii_data.record import validate_record
 from ..sl_gen import varieties
-from ..sl_gen.personas import PersonaFactory
+from ..sl_gen.personas import PersonaFactory, pool_for
 from . import placeholders as ph
 from .fill import FILLER_VERSION, fill
 from .mask import mask
@@ -144,16 +144,19 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("folder", type=Path, help="generated folder, e.g. data/generated/sri_lankan")
     ap.add_argument("--dry-run", action="store_true", help="count changes, write nothing")
+    ap.add_argument("--name-pools", action="store_true",
+                    help="dev/test records draw names and places from the held-out pool, train records from "
+                         "the train pool (no test name appears in training); see personas.name_pool")
     args = ap.parse_args(argv)
     root = data_root()
     folder = args.folder if args.folder.is_absolute() else Path.cwd() / args.folder
     rel_root = folder.resolve().relative_to((root / "generated").resolve())
     sources = load_sources()
-    factories: dict[int, PersonaFactory] = {}
+    factories: dict[tuple, PersonaFactory] = {}
     stats: Counter = Counter()
     dirs = [folder] if any(folder.glob("*.jsonl")) else sorted(p for p in folder.iterdir() if p.is_dir())
     for d in dirs:
-        if d.name == "negatives":       # no fill step; nothing to redo
+        if d.name.startswith("negatives"):   # no fill step; nothing to redo
             continue
         human = reviewed_ids(root / "validated" / rel_root / d.relative_to(folder)) if d != folder \
             else reviewed_ids(root / "validated" / rel_root)
@@ -170,7 +173,11 @@ def main(argv: list[str] | None = None) -> int:
                     out_lines.append(rec)
                     continue
                 seed = rec["generation"]["seed"]
-                factory = factories.setdefault(seed, PersonaFactory(seed=seed))
+                pool = pool_for(rec.get("group") or rec["id"]) if args.name_pools else None
+                key = (seed, pool)
+                if key not in factories:
+                    factories[key] = PersonaFactory(seed=seed, pool=pool)
+                factory = factories[key]
                 new, why = refill_record(rec, sources.get(rec["origin"]["parent_id"]), factory)
                 if new is None:
                     stats[f"kept: {why.split(':')[0]}"] += 1

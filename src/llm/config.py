@@ -72,11 +72,15 @@ def load_config(path: str | Path | None = None, overrides: dict[str, str] | None
     roles = {}
     for name, body in data.get("roles", {}).items():
         body = dict(body)
-        model = (overrides or {}).get(name) or body.pop("model", None)
-        body.pop("model", None)
+        file_model = body.pop("model", None)
+        model = (overrides or {}).get(name) or file_model
         if not model:
             raise ConfigError(f"role {name!r} has no model")
         params = {k: body.pop(k) for k in PARAM_KEYS if k in body}
+        if file_model and split_spec(model)[0] != split_spec(file_model)[0]:
+            # overridden to another provider: the role's provider-specific options (thinking_budget,
+            # service_tier, ...) do not apply; use that provider's `role_extra` table instead
+            body = dict(providers.get(split_spec(model)[0], {}).get("role_extra", {}))
         roles[name] = RoleSpec(name=name, model=model, params=params, extra=body)
     cfg = LLMConfig(providers=providers, roles=roles)
     _check(cfg)

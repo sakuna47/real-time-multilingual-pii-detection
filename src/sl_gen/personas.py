@@ -9,6 +9,7 @@ romanised name. Persona k with a given seed is always the same person.
 
 from __future__ import annotations
 
+import hashlib
 import random
 import string
 from dataclasses import asdict, dataclass, field
@@ -73,17 +74,38 @@ def _ipv6(rng: random.Random) -> str:
     return "2001:db8:" + ":".join(f"{rng.randint(0, 0xffff):x}" for _ in range(6))
 
 
+HELDOUT_SHARE = 20   # % of first names, surnames and places reserved for dev/test records
+
+
+def name_pool(row: dict) -> str:
+    """'heldout' for ~20% of resource rows (stable hash of the Latin form), else 'train'.
+    Dev/test records draw names and places only from the held-out pool, train records only from
+    the train pool, so no test name or place also appears in training."""
+    h = int(hashlib.sha256(f"pool:{row['latin'].casefold()}".encode()).hexdigest()[:8], 16)
+    return "heldout" if h % 100 < HELDOUT_SHARE else "train"
+
+
+def pool_for(group: str) -> str:
+    """Name pool for a record: its split decides (train -> 'train', dev/test -> 'heldout')."""
+    from ..pii_data.split import split_of
+    return "train" if split_of(group) == "train" else "heldout"
+
+
 class PersonaFactory:
-    def __init__(self, seed: int = 42, resources_dir: str | None = None):
+    def __init__(self, seed: int = 42, resources_dir: str | None = None, pool: str | None = None):
+        """pool: None = all rows (old behaviour, keeps existing records reproducible),
+        'train' or 'heldout' = only that share of names and places (see name_pool)."""
         self.seed = seed
         self.dir = resources_dir
-        firsts = complete_rows("first_names", directory=resources_dir)
+        self.pool = pool
+        keep = (lambda rows: [r for r in rows if name_pool(r) == pool]) if pool else (lambda rows: list(rows))
+        firsts = keep(complete_rows("first_names", directory=resources_dir))
         self.first_by_gender = {
             True: [r for r in firsts if r.get("gender") in ("f", "u")],
             False: [r for r in firsts if r.get("gender") in ("m", "u")],
         }
-        self.surnames = complete_rows("surnames", directory=resources_dir)
-        self.places = complete_rows("places", directory=resources_dir)
+        self.surnames = keep(complete_rows("surnames", directory=resources_dir))
+        self.places = keep(complete_rows("places", directory=resources_dir))
         self.streets = complete_rows("streets", directory=resources_dir)
         missing = [n for n, rows in (("first names (female)", self.first_by_gender[True]),
                                      ("first names (male)", self.first_by_gender[False]),

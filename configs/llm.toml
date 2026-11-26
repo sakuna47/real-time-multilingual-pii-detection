@@ -32,6 +32,10 @@ base_url = "https://api.deepseek.com"
 rpm = 30
 timeout_s = 180
 json_response_format = true
+# options sent with every request when a role is switched to DeepSeek with --models.
+# deepseek-flash reasons by default (billed as output: ~2,500 tokens/record measured 2026-11-20);
+# thinking disabled -> ~7x fewer output tokens.
+role_extra = { thinking = { type = "disabled" } }
 
 [providers.mock]
 rpm = 0                     # 0 = no rate limit
@@ -96,5 +100,17 @@ output = 2.50
 flex_input = 0.15
 flex_output = 1.25
 
+# DeepSeek list price per 1M tokens, cache-miss input, PEAK hours (off-peak is half; cache hits ~free).
+# Third-party summaries read 2026-11-20 (V4.1 Flash): confirm on https://api-docs.deepseek.com/quick_start/pricing
+[pricing."deepseek:deepseek-flash"]
+input = 0.30
+output = 1.20
+
 [budget]
 credits_usd = 17.37          # Google Developer Program credits on billing account 01E342-46BD6E-84A5CB
+
+# Separate prepaid balances per provider (not the Google credit). The pipeline's budget guard checks the
+# provider(s) the run actually uses. Set credits_usd to the DeepSeek balance shown in its console.
+[budget.providers.deepseek]
+credits_usd = 3.63                 # DeepSeek console balance (topped up), read via /user/balance
+since = "2026-11-26T10:05:05"      # calls before this time were paid from earlier credit

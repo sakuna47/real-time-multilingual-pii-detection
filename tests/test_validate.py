@@ -72,6 +72,34 @@ def test_rerun_keeps_human_verdicts():
     assert again["validation"]["status"] == "human_verified" and again["validation"]["human"][0]["verdict"] == "ok"
 
 
+def test_foreign_context_and_loan_card():
+    us = TEXT.replace("loan එකක්", "USA loan එකක්")
+    assert checks.check_record(_rec(text=us, id="nemotron-tr:si:1"), set())["localised"] is False
+    assert "localised" not in checks.check_record(_rec(text=us, id="wildchat-tr:si:1"), set())   # real prompts
+    ok = TEXT.replace("loan එකක්", "Usa loan එකක්")         # "Usa" = height in Singlish, not the USA
+    assert checks.check_record(_rec(text=ok, id="nemotron-tr:si:1"), set())["localised"] is True
+    # US words inside a PII value do not count
+    assert checks.check_record(_rec(id="nemotron-tr:si:1"), set())["localised"] is True
+    loan = TEXT.replace("loan එකක්", "loan/debit card එකක්")
+    assert checks.check_record(_rec(text=loan), set())["card_term"] is False
+
+
+def test_human_pass_overrides_soft_checks_only():
+    src, dst = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+    (src / "x").mkdir()
+    us = _rec(text=TEXT.replace("loan එකක්", "USA loan එකක්"), id="nemotron-tr:si:1")
+    (src / "x" / "si-en.jsonl").write_text(json.dumps(us, ensure_ascii=False) + "\n", encoding="utf-8")
+    checks.run(src, dst)
+    out = dst / "x" / "si-en.jsonl"
+    rec = json.loads(out.read_text(encoding="utf-8"))
+    assert rec["validation"]["status"] == "auto_failed"
+    rec["validation"]["human"] = [{"annotator": "a1", "verdict": "ok"}]
+    rec["validation"]["status"] = "human_verified"
+    out.write_text(json.dumps(rec, ensure_ascii=False) + "\n", encoding="utf-8")
+    checks.run(src, dst)
+    assert json.loads(out.read_text(encoding="utf-8"))["validation"]["status"] == "human_verified"
+
+
 def test_cmi():
     assert checks.cmi("මම යනවා ගෙදර", "Sinh") == 0
     assert checks.cmi("මම office යනවා", "Sinh") == 33.33

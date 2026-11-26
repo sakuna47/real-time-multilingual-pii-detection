@@ -2,11 +2,11 @@
 
     python -m src.sources.run nemotron [--limit N] [--max-chars 1500]
 
-Label mapping keeps only labels that exist in v1. Other identifiers (account numbers,
-card numbers, medical record numbers, ...) are not in v1; records containing them are
-kept but tagged `has_unmapped_pii` and listed in ext.unmapped_labels, so the translation
-pipeline can skip them instead of producing records with unlabelled PII.
-Attributes that are not identifiers in v1 (dates, company, occupation, gender, ...) are O.
+Label mapping targets label set v2 (v1 + BANK_ACCOUNT, CREDIT_CARD, VEHICLE_NUMBER). Other
+identifiers (routing numbers, medical record numbers, customer ids, ...) have no label; records
+containing them are kept but tagged `has_unmapped_pii` and listed in ext.unmapped_labels, so the
+translation pipeline can skip them instead of producing records with unlabelled PII.
+Attributes that are not identifiers (dates, company, occupation, gender, religion, ...) are O.
 """
 
 from __future__ import annotations
@@ -32,12 +32,21 @@ MAP: dict[str, tuple[str, str | None]] = {
     "user_name": ("USERNAME", None),
     "password": ("PASSWORD", None),
     "ipv4": ("IP_ADDRESS", None), "ipv6": ("IP_ADDRESS", None),
+    # label set v2 (decided 2026-11-20)
+    "account_number": ("BANK_ACCOUNT", None),
+    "credit_debit_card": ("CREDIT_CARD", "NUMBER"),
+    "cvv": ("CREDIT_CARD", "CVV"),              # card data; must not stay unlabelled next to a card number
+    "license_plate": ("VEHICLE_NUMBER", "PLATE"),
+    "vehicle_identifier": ("VEHICLE_NUMBER", "CHASSIS"),   # VIN; co-occurs with plates
 }
-# Identifiers v1 has no label for (v2 candidates). Their presence makes a record unsafe to translate as-is.
+LABEL_SET = "v2"
+# Identifiers with no label. Their presence makes a record unsafe to translate as-is.
+# bank_routing_number stays here on purpose: it names a bank branch (public in Sri Lanka), not a
+# person, and keeping those records would leave US 9-digit numbers in the text.
 UNMAPPED_PII = {
-    "account_number", "credit_debit_card", "bank_routing_number", "swift_bic", "cvv", "pin",
+    "bank_routing_number", "swift_bic", "pin",
     "customer_id", "employee_id", "medical_record_number", "health_plan_beneficiary_number",
-    "biometric_identifier", "certificate_license_number", "vehicle_identifier", "license_plate",
+    "biometric_identifier", "certificate_license_number",
     "device_identifier", "mac_address", "unique_id", "api_key", "http_cookie",
 }
 # Not identifiers under v1 -> O (text stays as is).
@@ -88,7 +97,8 @@ def convert(row: dict, source_split: str) -> tuple[dict | None, str | None]:
         region="US" if row.get("locale") == "us" else None, tags=tags,
         ext={"source_split": source_split, "nemotron_domain": row.get("domain"),
              "document_type": row.get("document_type"), "locale": row.get("locale"),
-             "unmapped_labels": sorted(unmapped | unknown)})
+             "unmapped_labels": sorted(unmapped | unknown)},
+        label_set=LABEL_SET)
     return rec, None
 
 
@@ -113,5 +123,5 @@ def run(limit: int | None = None, max_chars: int = 1500) -> None:
                 w.write(rec)
         writers.append(w)
     finish("nemotron_pii", writers, license=LICENSE, source=f"https://huggingface.co/datasets/{REPO_ID}",
-           config={"limit": limit, "max_chars": max_chars, "map": {k: list(v) for k, v in MAP.items()},
+           config={"label_set": LABEL_SET, "limit": limit, "max_chars": max_chars, "map": {k: list(v) for k, v in MAP.items()},
                    "unmapped_pii": sorted(UNMAPPED_PII)})

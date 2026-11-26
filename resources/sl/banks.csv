@@ -1,0 +1,6 @@
+key,latin,latin_short,sinhala,tamil,digits,source,source_ref,needs_review
+boc,Bank of Ceylon,BOC,ලංකා බැංකුව,இலங்கை வங்கி,10,HSBC LK account number formats; LankaPay CEFTS,https://wpb.hsbc.lk/content/dam/hsbc/lk/documents/ways-to-bank/bank-wise-account-number-format.pdf,yes
+peoples,People's Bank,People's Bank,මහජන බැංකුව,மக்கள் வங்கி,15,HSBC LK account number formats; LankaPay CEFTS,https://wpb.hsbc.lk/content/dam/hsbc/lk/documents/ways-to-bank/bank-wise-account-number-format.pdf,yes
+combank,Commercial Bank,ComBank,කොමර්ෂල් බැංකුව,கொமர்ஷல் வங்கி,10,HSBC LK account number formats; LankaPay CEFTS,https://lankapay.net/en/for-business/real-time-payments-cefts,yes
+hnb,Hatton National Bank,HNB,හැටන් නැෂනල් බැංකුව,ஹட்டன் நஷனல் வங்கி,12,HSBC LK account number formats; LankaPay CEFTS,https://lankapay.net/en/for-business/real-time-payments-cefts,yes
+sampath,Sampath Bank,Sampath Bank,සම්පත් බැංකුව,சம்பத் வங்கி,12,HSBC LK account number formats,https://wpb.hsbc.lk/content/dam/hsbc/lk/documents/ways-to-bank/bank-wise-account-number-format.pdf,yes

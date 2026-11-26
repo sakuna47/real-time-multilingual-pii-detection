@@ -22,7 +22,7 @@ def _sha256(path: Path) -> str:
 
 def summarize_file(path: Path) -> dict[str, Any]:
     c: dict[str, Counter] = {k: Counter() for k in
-                             ("by_label", "by_lang", "by_domain", "by_method", "by_status", "by_tag", "by_split")}
+                             ("by_label", "by_label_set", "by_lang", "by_domain", "by_method", "by_status", "by_tag", "by_split")}
     n = spans = 0
     with open(path, encoding="utf-8") as f:
         for line in f:
@@ -32,6 +32,7 @@ def summarize_file(path: Path) -> dict[str, Any]:
             n += 1
             spans += len(r.get("spans", []))
             c["by_label"].update(s["label"] for s in r.get("spans", []))
+            c["by_label_set"][r.get("label_set")] += 1
             c["by_lang"][r.get("language", {}).get("primary")] += 1
             c["by_domain"][r.get("domain")] += 1
             c["by_method"][(r.get("origin") or {}).get("method")] += 1
@@ -53,7 +54,9 @@ def write_manifest(directory: str | Path, *, dataset: str, config: dict | None =
             if k.startswith("by_"):
                 totals.setdefault(k, Counter()).update(v)
     manifest = {
-        "schema_version": SCHEMA_VERSION, "label_set": "v1", "dataset": dataset,
+        "schema_version": SCHEMA_VERSION,
+        # newest label set present (v2 is a superset of v1); per-set counts are in counts.by_label_set
+        "label_set": "v2" if totals.get("by_label_set", {}).get("v2") else "v1", "dataset": dataset,
         "created_at": utc_now(), "git_commit": git_commit(),
         "records": sum(f["records"] for f in files.values()),
         "files": files,

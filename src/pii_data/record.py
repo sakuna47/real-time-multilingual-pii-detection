@@ -1,4 +1,4 @@
-"""PII record format v1: label set, validator and AI4Privacy converter.
+"""PII record format v1: label sets, validator and AI4Privacy converter.
 
 Spec: docs/DATA_FORMAT.md. Standard library only, so it runs in Colab and in the
 backend unchanged. If `jsonschema` is installed, the JSON Schema is checked too.
@@ -15,7 +15,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Iterable
 
-SCHEMA_VERSION = "1.1"
+SCHEMA_VERSION = "1.2"
 
 # label -> allowed subtypes (empty = subtype must be null)
 LABEL_SETS: dict[str, dict[str, set[str]]] = {
@@ -33,6 +33,46 @@ LABEL_SETS: dict[str, dict[str, set[str]]] = {
         "IP_ADDRESS": set(),
     }
 }
+# v2 = v1 + bank accounts, payment cards, vehicle numbers (additive: every v1 record is still valid)
+LABEL_SETS["v2"] = {
+    **{k: set(v) for k, v in LABEL_SETS["v1"].items()},
+    "BANK_ACCOUNT": set(),
+    "CREDIT_CARD": {"NUMBER", "CVV"},
+    "VEHICLE_NUMBER": {"PLATE", "CHASSIS"},
+}
+LATEST_LABEL_SET = "v2"
+
+# Which detector layer is responsible for a label: "ner" = XLM-R learns it, "regex" = L1 regex engine only.
+LABEL_INFO: dict[str, dict[str, str]] = {
+    **{k: {"category": "pii", "detector": "ner"} for k in LABEL_SETS["v1"]},
+    "BANK_ACCOUNT": {"category": "pii", "detector": "ner"},
+    "CREDIT_CARD": {"category": "pii", "detector": "regex"},
+    "VEHICLE_NUMBER": {"category": "pii", "detector": "regex"},
+}
+
+# The 12 types XLM-R is trained on (poster). NIC is split out of ID_NUMBER at training time.
+XLMR_LABELS = ("NIC", "PHONE", "EMAIL", "IP_ADDRESS", "PERSON", "ADDRESS", "LOCATION", "DOB",
+               "ID_NUMBER", "BANK_ACCOUNT", "USERNAME", "PASSWORD")
+# What the L1 regex engine is evaluated on: (label, subtype or None = any subtype)
+REGEX_TARGETS = {("CREDIT_CARD", "NUMBER"), ("VEHICLE_NUMBER", "PLATE"), ("NIC", None),
+                 ("PHONE", None), ("EMAIL", None)}
+
+
+def training_label(span: dict, target: str = "xlmr") -> str | None:
+    """Label a span should get when training/evaluating one detector, or None (= O).
+
+    xlmr:  ID_NUMBER + NIC_OLD/NIC_NEW -> NIC; other ID_NUMBER -> ID_NUMBER;
+           regex-only labels (CREDIT_CARD, VEHICLE_NUMBER) -> O.
+    regex: NIC, PHONE, EMAIL, CREDIT_CARD/NUMBER, VEHICLE_NUMBER/PLATE; everything else -> O.
+    """
+    label, sub = span.get("label"), span.get("subtype")
+    if label == "ID_NUMBER" and (sub or "").startswith("NIC_"):
+        label = "NIC"
+    if target == "xlmr":
+        return label if label in XLMR_LABELS else None
+    if target == "regex":
+        return label if (label, None) in REGEX_TARGETS or (label, sub) in REGEX_TARGETS else None
+    raise ValueError(f"unknown target {target!r} (xlmr | regex)")
 
 REQUIRED = ("schema_version", "id", "text", "spans", "label_set", "language",
             "domain", "origin", "validation")

@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import hashlib
 import random
+import re
 import unicodedata
 
 from ..common.runinfo import git_commit, utc_now
-from ..pii_data.record import SCHEMA_VERSION, detect_scripts, validate_record
+from ..pii_data.record import LABEL_SETS, SCHEMA_VERSION, detect_scripts, validate_record
+from ..sl_gen import bank as bankmod
 from ..sl_gen import nic as nicmod
 from ..sl_gen import values
 from ..sl_gen.personas import PersonaFactory
@@ -24,13 +26,24 @@ from . import gender
 from . import placeholders as ph
 
 # 1.1: persona sex from he/she cues, distinct values per placeholder, postcode-only fields
-FILLER_VERSION = "1.1"
+# 1.2: label set v2 values (BANK_ACCOUNT, CREDIT_CARD, VEHICLE_NUMBER); v1-only records fill exactly as in 1.1
+FILLER_VERSION = "1.2"
 
 # labels where two different placeholders must not get the same text
-DISTINCT_LABELS = {"ADDRESS", "LOCATION", "PHONE", "EMAIL", "USERNAME", "IP_ADDRESS"}
+DISTINCT_LABELS = {"ADDRESS", "LOCATION", "PHONE", "EMAIL", "USERNAME", "IP_ADDRESS",
+                   "BANK_ACCOUNT", "CREDIT_CARD", "VEHICLE_NUMBER"}
+BANK_NAME_P = 0.25     # after a "...:" field label, sometimes write the bank name before the number
+BANK_WORDS = re.compile(r"(bank|බැංකු|வங்கி|BOC|HNB)", re.I)   # a bank is already named: add none
+
+
+def label_set_for(spans: list[dict], source_label_set: str | None = None) -> str:
+    """v2 when the source is v2 or any span uses a v2-only label; otherwise v1 (old records stay v1)."""
+    if source_label_set == "v2" or any(sp["label"] not in LABEL_SETS["v1"] for sp in spans):
+        return "v2"
+    return "v1"
 
 ID_SUBTYPE_BY_FORMAT = {"nic:old": "NIC_OLD", "nic:new": "NIC_NEW", "id:passport": "PASSPORT",
-                        "id:driving_licence": "DRIVING_LICENCE"}
+                        "id:driving_licence": "DRIVING_LICENCE", "id:tin": "OTHER", "id:tin_hyphen": "OTHER"}
 
 
 def _k(*parts: str) -> int:
@@ -89,6 +102,13 @@ def fill(text: str, slots: dict[str, dict], v: Variety, factory: PersonaFactory,
                                          script_of[s["entity"]],
                                          include_city=s["entity"] not in city_elsewhere)
             rendered[tok] = (unicodedata.normalize("NFC", val), fmt)
+            if label == "BANK_ACCOUNT" and seg.rstrip().endswith(":") and not BANK_WORDS.search(seg[-60:])                     and rng.random() < BANK_NAME_P:
+                # the bank name is not PII: it is written before the span, outside it
+                acct = bankmod.account_for(personas[s["entity"]].id)
+                lead = unicodedata.normalize("NFC", bankmod.bank_name(acct.bank, script_of[s["entity"]], rng)) + " "
+                out.append(lead)
+                length += len(lead)
+                rendered[tok] = (rendered[tok][0], rendered[tok][1] + f"+named_{script_of[s['entity']]}")
         val, fmt = rendered[tok]
         s = slots[tok]
         sub = s.get("subtype")
@@ -137,7 +157,8 @@ def build_record(*, filled: dict, source: dict, variety: Variety, method: str, m
     rec = {
         "schema_version": SCHEMA_VERSION,
         "id": f"{src_prefix}-tr:{variety.lang}:{local}-{variety.code}",
-        "text": filled["text"], "spans": filled["spans"], "label_set": "v1",
+        "text": filled["text"], "spans": filled["spans"],
+        "label_set": label_set_for(filled["spans"], source.get("label_set")),
         "language": filled["language"], "domain": source.get("domain", "chat_prompt"), "region": "LK",
         "origin": {"method": method, "dataset": (source.get("origin") or {}).get("dataset"),
                    "source_id": (source.get("origin") or {}).get("source_id"), "parent_id": source["id"],

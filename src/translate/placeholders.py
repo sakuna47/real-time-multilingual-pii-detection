@@ -1,14 +1,14 @@
-"""Placeholder tokens: {PERSON_1}, {PHONE_2}, ... one name per v1 label."""
+"""Placeholder tokens: {PERSON_1}, {PHONE_2}, {CREDIT_CARD_1} ... one name per label of the latest label set."""
 
 from __future__ import annotations
 
 import re
 from collections import Counter
 
-from ..pii_data.record import LABEL_SETS
+from ..pii_data.record import LABEL_SETS, LATEST_LABEL_SET
 
-LABELS = tuple(LABEL_SETS["v1"])
-# longest labels first so ID_NUMBER / IP_ADDRESS match before shorter prefixes
+LABELS = tuple(LABEL_SETS[LATEST_LABEL_SET])   # v2 is a superset of v1
+# longest labels first so ID_NUMBER / IP_ADDRESS / VEHICLE_NUMBER match before shorter prefixes
 _TOKEN = re.compile(r"\{(" + "|".join(sorted(LABELS, key=len, reverse=True)) + r")_(\d{1,2})\}")
 _ANY_BRACED = re.compile(r"\{[^{}\s]{1,40}\}")
 

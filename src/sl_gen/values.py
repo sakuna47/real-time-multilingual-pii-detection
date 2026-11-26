@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import random
 
-from . import phone
+from . import bank, card, phone, vehicle
 from .personas import Persona
 from .resources import load
 from .varieties import Variety
@@ -102,6 +102,15 @@ def script_for(v: Variety, rng: random.Random) -> str:
     return _script_col(v, rng)
 
 
+def tin_value(rng: random.Random) -> tuple[str, str]:
+    """Synthetic Sri Lankan Taxpayer Identification Number: 9 digits, sometimes written with a
+    hyphen before the last digit. Format only; not a real number and no check digit is implied."""
+    digits = f"{rng.randint(100000000, 399999999)}"
+    if rng.random() < 0.3:
+        return f"{digits[:8]}-{digits[8]}", "id:tin_hyphen"
+    return digits, "id:tin"
+
+
 def render(label: str, subtype: str | None, p: Persona, v: Variety, rng: random.Random,
            part: str = "full", col: str | None = None, include_city: bool = True) -> tuple[str, str]:
     """Text for a placeholder of this label. ID_NUMBER defaults to a NIC.
@@ -113,6 +122,8 @@ def render(label: str, subtype: str | None, p: Persona, v: Variety, rng: random.
             return f"N{rng.randint(0, 9999999):07d}", "id:passport"
         if subtype == "DRIVING_LICENCE":
             return f"B{rng.randint(0, 9999999):07d}", "id:driving_licence"
+        if subtype == "OTHER":   # tax ids (Nemotron tax_id) -> Sri Lankan TIN: 9 digits (Inland Revenue)
+            return tin_value(rng)
         return nic_value(p, rng, subtype)
     if label == "PHONE":
         nsn = p.landline if subtype == "LANDLINE" else p.mobile
@@ -135,4 +146,18 @@ def render(label: str, subtype: str | None, p: Persona, v: Variety, rng: random.
         return p.password, "password"
     if label == "IP_ADDRESS":
         return (p.ipv6, "ip:v6") if rng.random() < 0.25 else (p.ipv4, "ip:v4")
+    # label set v2: values come from the persona id with their own RNGs (persona fields never change)
+    if label == "BANK_ACCOUNT":
+        return bank.render(bank.account_for(p.id), rng)
+    if label == "CREDIT_CARD":
+        c = card.card_for(p.id)
+        if subtype == "CVV":
+            return c.cvv, "card:cvv"
+        return card.render(c, rng)
+    if label == "VEHICLE_NUMBER":
+        veh = vehicle.vehicle_for(p.id)
+        if subtype == "CHASSIS":
+            return vehicle.render_chassis(veh)
+        sinhala = v.native_script == "Sinh" and not v.romanized and (col or v.column) == "sinhala"
+        return vehicle.render_plate(veh, rng, sinhala=sinhala)
     raise ValueError(f"no value generator for label {label!r}")

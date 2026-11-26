@@ -15,6 +15,14 @@ Checks
   nic_dob           tag nic_dob_consistent is backed by a decodable NIC
   phone_format      every PHONE span is a Sri Lankan number (+94 / 0094 / 0 + 9 digits)
   email_format      every EMAIL span looks like an address
+  card_luhn         every CREDIT_CARD/NUMBER span passes the Luhn check (CVV: 3-4 digits)
+  vehicle_format    every VEHICLE_NUMBER span is a Sri Lankan plate (PLATE) or chassis number (CHASSIS)
+  bank_account_format every BANK_ACCOUNT span has a length used by a bank in resources/sl/banks.csv
+  localised         translated Nemotron records: no US context left outside the PII values (USA, US states,
+                    SSN, $ amounts, US nationalities from the source's ethnicity field). WildChat/Aya are
+                    real prompts where such mentions are natural, so they are not checked.
+  card_term         romanised/mixed text does not call a credit card a "loan card" (Sinhala ණය = credit/loan)
+A human "pass" verdict overrides the two content checks above (SOFT_CHECKS); format checks always count.
   cmi               Code-Mixing Index (Das & Gambäck) for *-en; fails below MIN_CMI (barely mixed)
   duplicate_text    exact duplicate text seen earlier in this run
 """
@@ -30,13 +38,18 @@ from pathlib import Path
 
 from ..common.paths import data_root
 from ..pii_data.record import detect_scripts, validate_record
-from ..sl_gen import nic
+from ..sl_gen import bank, card, nic, vehicle
 from ..sl_gen.varieties import VARIETIES
 from ..translate import placeholders as ph
 
 PHONE_RE = re.compile(r"^(?:\+94|0094|0)[\s-]?\d{2}[\s-]?\d{3}[\s-]?\d{4}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
 MIN_CMI = 5.0
+# US context the translate prompt should have localised. "USA" only in capitals ("Usa" is Singlish for height).
+FOREIGN_RE = re.compile(r"\bUSA\b|\$\s?\d|\b(?:U\.S\.|California|Texas|New York|Florida|Maricopa|SSN|dollars?"
+                        r"|Mexican|Cuban)\b|(?i:\b(?:united states|social security|zip code|puerto rican)\b)")
+LOAN_CARD_RE = re.compile(r"\bloan\s*/\s*debit\b|\bloan card\b", re.I)
+SOFT_CHECKS = {"localised", "card_term"}
 _TOKEN = re.compile(r"\w+", re.U)
 SCRIPT_OF = {"Sinh": re.compile(r"[඀-෿]"), "Taml": re.compile(r"[஀-௿]"),
              "Latn": re.compile(r"[A-Za-z]")}
@@ -107,6 +120,22 @@ def check_record(rec: dict, seen: set[str]) -> dict:
     emails = [s["value"] for s in rec["spans"] if s["label"] == "EMAIL"]
     if emails:
         c["email_format"] = all(EMAIL_RE.match(e) for e in emails)
+    cards = [s for s in rec["spans"] if s["label"] == "CREDIT_CARD"]
+    if cards:
+        c["card_luhn"] = all(re.fullmatch(r"\d{3,4}", s["value"]) if s.get("subtype") == "CVV"
+                             else card.luhn_valid(s["value"]) and card.CARD_RE.match(s["value"])
+                             for s in cards)
+    vehicles = [s for s in rec["spans"] if s["label"] == "VEHICLE_NUMBER"]
+    if vehicles:
+        c["vehicle_format"] = all((vehicle.CHASSIS_RE if s.get("subtype") == "CHASSIS" else vehicle.PLATE_RE)
+                                  .match(s["value"]) for s in vehicles)
+    accounts = [s["value"] for s in rec["spans"] if s["label"] == "BANK_ACCOUNT"]
+    if accounts:
+        c["bank_account_format"] = all(re.fullmatch(r"[\d -]+", a) and bank.valid_length(a) for a in accounts)
+    if rec["spans"] and str(rec.get("id", "")).startswith("nemotron"):
+        c["localised"] = not FOREIGN_RE.search(_without_spans(rec))
+    if rec["spans"] and LOAN_CARD_RE.search(rec["text"]):
+        c["card_term"] = False
     key = rec["text"].casefold()
     c["duplicate_text"] = key not in seen   # True = not a duplicate
     seen.add(key)
@@ -151,6 +180,8 @@ def run(src: Path, dst: Path) -> dict:
                             val[k] = old[k]
                     if not failed and old.get("status", "").startswith(("human_", "judge_")):
                         val["status"] = old["status"]
+                    elif failed and set(failed) <= SOFT_CHECKS and old.get("status") == "human_verified":
+                        val["status"] = "human_verified"     # a native speaker accepted it as it reads
                 report["failed_checks"].update(failed)
                 n += 1
                 passed += not failed

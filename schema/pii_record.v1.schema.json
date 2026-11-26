@@ -9,7 +9,7 @@
     "schema_version": {"type": "string", "pattern": "^1\\.[0-9]+$"},
     "id": {"type": "string", "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+:\\S+$"},
     "text": {"type": "string", "minLength": 1},
-    "label_set": {"const": "v1"},
+    "label_set": {"enum": ["v1", "v2"]},
     "spans": {"type": "array", "items": {"$ref": "#/$defs/span"}},
     "language": {
       "type": "object",
@@ -120,7 +120,7 @@
       "properties": {
         "start": {"type": "integer", "minimum": 0},
         "end": {"type": "integer", "minimum": 1},
-        "label": {"enum": ["PERSON", "ID_NUMBER", "PHONE", "EMAIL", "ADDRESS", "LOCATION", "DOB", "USERNAME", "PASSWORD", "IP_ADDRESS"]},
+        "label": {"enum": ["PERSON", "ID_NUMBER", "PHONE", "EMAIL", "ADDRESS", "LOCATION", "DOB", "USERNAME", "PASSWORD", "IP_ADDRESS", "BANK_ACCOUNT", "CREDIT_CARD", "VEHICLE_NUMBER"]},
         "subtype": {"type": ["string", "null"]},
         "value": {"type": "string", "minLength": 1},
         "entity_id": {"type": ["string", "null"]},

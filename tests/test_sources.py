@@ -38,11 +38,11 @@ def test_nemotron_maps_merges_and_fixes_case():
 
 
 def test_nemotron_numeric_value_and_unmapped_tag():
-    text = "Account 12345 for Nimal"
-    spans = [{"start": 8, "end": 13, "text": 12345, "label": "account_number"},
+    text = "Routing 12345 for Nimal"
+    spans = [{"start": 8, "end": 13, "text": 12345, "label": "bank_routing_number"},
              {"start": 18, "end": 23, "text": "Nimal", "label": "first_name"}]
     rec, _ = nemotron_pii.convert(_nem_row(text, spans), "test")
-    assert "has_unmapped_pii" in rec["tags"] and rec["ext"]["unmapped_labels"] == ["account_number"]
+    assert "has_unmapped_pii" in rec["tags"] and rec["ext"]["unmapped_labels"] == ["bank_routing_number"]
     assert [s["value"] for s in rec["spans"]] == ["Nimal"]
 
 
