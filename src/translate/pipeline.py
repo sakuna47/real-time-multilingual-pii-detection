@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 import json
 import sys
 import time
@@ -48,6 +49,7 @@ SOURCES = {
     "nemotron": [("nemotron_pii", "train.jsonl"), ("nemotron_pii", "test.jsonl")],
     "wildchat": [("wildchat", "prompts.jsonl"), ("wildchat", "native.jsonl")],
     "aya": [("aya", "si.jsonl"), ("aya", "ta.jsonl")],
+    "ai4privacy": [("ai4privacy", "en.jsonl")],   # passport / licence rows only; see src/sources/ai4privacy.py
 }
 DEFAULT_MIX = {"native": 0.4, "en": 0.3, "rom": 0.3}
 
@@ -83,8 +85,10 @@ def output_id(rec: dict, v: varieties.Variety) -> str:
 
 
 def load_source(name: str, *, limit: int | None, seed: int, all_aya: bool = False,
-                max_chars: int = 1200, labels: set[str] | None = None) -> list[dict]:
-    """`labels`: keep only records with at least one span of these labels (e.g. the v2 types)."""
+                max_chars: int = 1200, labels: set[str] | None = None, match: str | None = None) -> list[dict]:
+    """`labels`: keep only records with at least one span of these labels (e.g. the v2 types).
+    `match`: keep only records whose text matches this regex (case-insensitive), e.g. passport prompts."""
+    pattern = re.compile(match, re.I) if match else None
     rows = []
     for folder, fname in SOURCES[name]:
         path = sources_dir(folder) / fname
@@ -94,11 +98,14 @@ def load_source(name: str, *, limit: int | None, seed: int, all_aya: bool = Fals
             r = json.loads(line)
             if len(r["text"]) > max_chars:
                 continue
-            if name == "nemotron" and ("has_unmapped_pii" in r["tags"] or not r["spans"]):
+            if name in ("nemotron", "ai4privacy") and ("has_unmapped_pii" in r["tags"] or not r["spans"]):
                 continue
             if name == "aya" and not all_aya and "personal_intent" not in r["tags"]:
                 continue
-            if labels and not any(s["label"] in labels for s in r["spans"]):
+            if labels and not any(s["label"] in labels or f"{s['label']}:{s.get('subtype')}" in labels
+                                  for s in r["spans"]):
+                continue
+            if pattern and not pattern.search(r["text"]):
                 continue
             rows.append(r)
     if not rows:
@@ -158,7 +165,7 @@ def run(source: str, *, limit: int | None, langs: list[str], mix: dict[str, floa
         batch_size: int, workers: int, dry_run: bool, all_aya: bool = False,
         min_budget_usd: float | None = 1.0, new: int | None = None, chunk: int = 300,
         labels: set[str] | None = None, models: dict[str, str] | None = None,
-        name_pools: bool = True) -> Counter:
+        name_pools: bool = True, match: str | None = None) -> Counter:
     roles = ("inserter", "translator", "codemixer")
     cfg = load_config(overrides=models or None)
     providers = {cfg.role(r).model.split(":", 1)[0] for r in roles}
@@ -186,7 +193,8 @@ def run(source: str, *, limit: int | None, langs: list[str], mix: dict[str, floa
     # --new N: walk the whole source in stable hash order and take the first N records that were
     # neither written nor rejected for a content reason before (API errors are retried).
     skip_rejected = out.content_rejections() if new else set()
-    for rec in load_source(source, limit=None if new else limit, seed=seed, all_aya=all_aya, labels=labels):
+    for rec in load_source(source, limit=None if new else limit, seed=seed, all_aya=all_aya, labels=labels,
+                           match=match):
         v = assign_variety(rec, langs, mix, seed)
         if output_id(rec, v) in out.existing:
             out.stats["skipped:already_done"] += 1
@@ -224,7 +232,7 @@ def run(source: str, *, limit: int | None, langs: list[str], mix: dict[str, floa
     out.close()
     write_manifest(out.dir, dataset=f"sri_lankan/{source}",
                    config={"langs": langs, "mix": mix, "seed": seed, "pipeline_version": PIPELINE_VERSION,
-                           "dry_run": dry_run, "labels": sorted(labels or []),
+                           "dry_run": dry_run, "labels": sorted(labels or []), "match": match,
                            "models": {r: cfg.role(r).model for r in roles}})
     return out.stats
 
@@ -319,7 +327,7 @@ def _label_list(s: str | None) -> set[str] | None:
         return None
     from ..pii_data.record import LABEL_SETS, LATEST_LABEL_SET
     labels = {x.strip() for x in s.split(",") if x.strip()}
-    bad = labels - set(LABEL_SETS[LATEST_LABEL_SET])
+    bad = {x for x in labels if x.split(":", 1)[0] not in LABEL_SETS[LATEST_LABEL_SET]}
     if bad:
         raise SystemExit(f"--labels: unknown {sorted(bad)}")
     return labels
@@ -353,7 +361,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--chunk", type=int, default=300,
                     help="process and write this many records at a time (0 = all at once, the old behaviour)")
     ap.add_argument("--labels", default=None,
-                    help="only source records with a span of one of these labels, e.g. BANK_ACCOUNT,CREDIT_CARD")
+                    help="only source records with a span of one of these labels, e.g. BANK_ACCOUNT,CREDIT_CARD; "
+                         "LABEL:SUBTYPE picks one subtype, e.g. ID_NUMBER:OTHER (tax ids)")
+    ap.add_argument("--match", default=None,
+                    help="only source records whose text matches this regex, e.g. 'passport|driving licen'")
     ap.add_argument("--models", default=None,
                     help="role=provider:model overrides, e.g. translator=deepseek:deepseek-flash,codemixer=...")
     ap.add_argument("--no-name-pools", action="store_true",
@@ -365,7 +376,7 @@ def main(argv: list[str] | None = None) -> int:
                 mix=parse_mix(args.mix), seed=args.seed, batch_size=args.batch_size, workers=args.workers,
                 dry_run=args.dry_run, all_aya=args.all_aya, min_budget_usd=args.min_budget,
                 new=args.new, chunk=args.chunk, labels=_label_list(args.labels),
-                models=_models(args.models), name_pools=not args.no_name_pools)
+                models=_models(args.models), name_pools=not args.no_name_pools, match=args.match)
     print(json.dumps(dict(sorted(stats.items())), indent=2))
     return 0
 

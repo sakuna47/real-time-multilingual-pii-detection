@@ -112,7 +112,7 @@ HELDOUT = {
 def is_heldout(group: str) -> bool:
     """True when this group's records go to the validate or test split (they get HELDOUT clauses)."""
     from ..pii_data.split import split_of
-    return split_of(group) != "train"
+    return split_of(group, negative=True) != "train"
 
 
 def value_for(kind: str, rng: random.Random) -> str:
@@ -210,10 +210,12 @@ def _reviewed_ids(folder: str) -> set[str]:
     return ids
 
 
-def rewrite_heldout(dry_run: bool = False) -> dict:
+def rewrite_heldout(dry_run: bool = False, include_reviewed: bool = False) -> dict:
     """Give existing validate/test negatives a HELDOUT clause in place (no LLM): cut the training clause
-    off, append the held-out one with the same distractor value. Train records and human-reviewed
-    records are left exactly as they are. Safe to re-run (records already held out are skipped)."""
+    off, append the held-out one with the same distractor value. Train records are left as they are;
+    human-reviewed records too, unless include_reviewed (then they are tagged changed_after_review and
+    the checks step drops their old verdict, so they go back to the review queue).
+    Safe to re-run (records already held out are skipped)."""
     root = data_root() / "generated" / "sri_lankan"
     stats: dict = {}
     for folder, table in TABLE_OF_FOLDER.items():
@@ -227,13 +229,16 @@ def rewrite_heldout(dry_run: bool = False) -> dict:
                     c["train"] += 1
                 elif rec["origin"]["template_id"].endswith(":heldout"):
                     c["already_heldout"] += 1
-                elif rec["id"] in reviewed:
+                elif rec["id"] in reviewed and not include_reviewed:
                     c["kept_reviewed"] += 1
                 else:
                     new = _swap_clause(rec, table)
                     if new is None:
                         c["failed"] += 1
                     else:
+                        if rec["id"] in reviewed:
+                            new["tags"] = sorted(set(new.get("tags", [])) | {"changed_after_review"})
+                            c["rewritten_reviewed"] = c.get("rewritten_reviewed", 0) + 1
                         rec = new
                         c["rewritten"] += 1
                 out.append(rec)
@@ -380,9 +385,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="--tamil-mix: offline fake model; --rewrite-heldout: count only")
     ap.add_argument("--rewrite-heldout", action="store_true",
                     help="give existing validate/test negatives the held-out clause wordings (no LLM)")
+    ap.add_argument("--include-reviewed", action="store_true",
+                    help="--rewrite-heldout: also rewrite human-reviewed records (they go back to review)")
     args = ap.parse_args(argv)
     if args.rewrite_heldout:
-        print(json.dumps(rewrite_heldout(dry_run=args.dry_run), indent=2))
+        print(json.dumps(rewrite_heldout(dry_run=args.dry_run, include_reviewed=args.include_reviewed), indent=2))
     elif args.tamil_mix:
         print(json.dumps(run_tamil_mix(args.n, args.seed, dry_run=args.dry_run, model=args.model), indent=2))
     else:

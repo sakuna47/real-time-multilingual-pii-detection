@@ -96,7 +96,7 @@ def test_make_uses_heldout_clause_only_for_validate_and_test_groups():
         assert rec["origin"]["template_id"].endswith(":heldout") == held
         assert rec["ext"]["clause_set"] == ("heldout" if held else "train")
         seen["heldout" if held else "train"] += 1
-    assert seen["train"] > 200 and seen["heldout"] > 30
+    assert seen["train"] > 150 and seen["heldout"] > 90      # negatives: 60% train since 2026-11-27
 
 
 def test_swap_clause_matches_fresh_make():

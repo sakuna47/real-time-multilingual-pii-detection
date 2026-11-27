@@ -112,5 +112,5 @@ credits_usd = 17.37          # Google Developer Program credits on billing accou
 # Separate prepaid balances per provider (not the Google credit). The pipeline's budget guard checks the
 # provider(s) the run actually uses. Set credits_usd to the DeepSeek balance shown in its console.
 [budget.providers.deepseek]
-credits_usd = 3.63                 # DeepSeek console balance (topped up), read via /user/balance
-since = "2026-11-26T10:05:05"      # calls before this time were paid from earlier credit
+credits_usd = 2.34                 # DeepSeek console balance (topped up), read via /user/balance
+since = "2026-11-27T13:10:12"      # calls before this time were paid from earlier credit

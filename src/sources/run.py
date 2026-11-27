@@ -13,7 +13,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-NAMES = ("nemotron", "wildchat", "aya", "multiner", "codemix", "flores")
+NAMES = ("nemotron", "wildchat", "aya", "multiner", "codemix", "flores", "ai4privacy")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -41,6 +41,9 @@ def main(argv: list[str] | None = None) -> int:
         elif name == "codemix":
             from . import codemix
             codemix.run(limit=args.limit)
+        elif name == "ai4privacy":
+            from . import ai4privacy
+            ai4privacy.run(limit=args.limit)
         elif name == "flores":
             from . import flores
             flores.main([])

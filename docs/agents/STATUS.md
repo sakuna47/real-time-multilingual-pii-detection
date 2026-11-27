@@ -125,6 +125,35 @@ reused for free; only the unfinished part is paid. Do not use chunking for this 
    checks → review sheet → the user reviews → `review_import` → splits. Report cost after each.
 4. Local copy: data generated on Colab lives on Drive; if work moves back to the PC, download it into `./data`.
 
+## Run 2, 2026-11-27: close issues 17-20 (done, **all gates met**)
+
+- **Result (15:35-18:52):** DeepSeek $4.84 -> $2.29 (= $2.55). Written: WildChat +63 (ID prompts) +1,434;
+  Nemotron TIN/IP 513, passwords 892, bank 1,498, usernames 598; AI4Privacy 937; Tamil negatives +~700.
+- **Splits now 11,324 / 2,304 / 2,935** (train / validate / test; validate file still `dev.jsonl`).
+  Test: real prompts 46% of PII records (WildChat 894, Aya 12, Nemotron 963, AI4Privacy 94); 0 test values
+  seen in train for every type; lowest type IP_ADDRESS 168; non-NIC ID 239; 0 negatives on a train
+  template; lowest negative variety ta-en 125. Checks: 16,562 / 17,189 passed.
+- **Back to review:** 12 records tagged `changed_after_review` (8 test, 4 validate), list in
+  `data/review/changed_after_review_20261127.csv`.
+
+
+- **Was scheduled as:** Windows task "PII dataset off-peak run 2", 2026-11-27 15:35 (Sri Lanka), runs
+  `scripts/offpeak_run_2.ps1` (log: `data/logs/offpeak_run2_<stamp>.log`, backup `data/backup_pre_offpeak2_<stamp>/`).
+  Expected cost about $2.50 on DeepSeek off-peak (balance $4.84; re-read before every paid step). AI4Privacy
+  included (user approved 2026-11-27).
+- **Free, already done:** WildChat 5 shards imported (7,646 prompts, was 1,491); full Nemotron-PII imported
+  (87,498, was 49,108); AI4Privacy English rows with passport/licence numbers imported (11,178,
+  `sources/ai4privacy`). Old sources backed up in `data/backup_sources_20261127/`.
+- **Code:** per-kind split shares (`split.shares_for`), `refill --avoid-train-values --resample-reviewed`,
+  `leakage --gate` (targets in DECISIONS 2026-11-27), checks drop verdicts when text changed
+  (`changed_after_review`), `pipeline --match` and `--labels LABEL:SUBTYPE`, `negatives --rewrite-heldout
+  --include-reviewed`, `src/sources/ai4privacy.py`.
+- **Dry run (fake model, scratch copy):** every step OK, all gates met, 0 validate/test records sharing a
+  train value; 5 reviewed PII records and 6 reviewed negatives change and go back to review. Real yields are
+  lower (WildChat keeps ~25% of prompts), so check the gates in the real log.
+- **AI4Privacy is opt-in** (`-IncludeAI4Privacy`; licence forbids sharing derivatives). Without it, the
+  non-NIC ID_NUMBER gate (>= 100 test spans) is expected to fail (~55).
+
 ## Gap fixes 2026-11-26 (off-peak DeepSeek run + free fixes)
 
 - **Off-peak run** (`scripts/offpeak_run.ps1`, Windows task, 15:35–16:19): DeepSeek balance $3.63 → $2.84 (≈ $0.80).

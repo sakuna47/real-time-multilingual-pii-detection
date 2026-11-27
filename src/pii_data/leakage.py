@@ -1,9 +1,15 @@
 """Split report: per-type span counts by split, and how many test values also occur in training.
 
     python -m src.pii_data.leakage data/splits/sri_lankan
+    python -m src.pii_data.leakage data/splits/sri_lankan --gate     # exit 1 unless every target is met
 
 Prints JSON and writes <folder>/leakage_report.json. "seen_in_train" is the share of test spans whose
 exact value also appears as a span value of the same label in the train split.
+
+--gate checks the dataset targets set on 2026-11-27 (issues 17-20), see GATES:
+  #17 no test value of any type also in train; #18 real chat prompts (WildChat, Aya) are at least 40%
+  of test PII records; #19 at least 100 test spans of every type; #20 no test hard negative uses a train
+  template and at least 100 test hard negatives per variety.
 """
 
 from __future__ import annotations
@@ -15,6 +21,11 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .record import training_label
+
+GATES = {"max_seen_share": 0.0, "min_real_prompt_share": 0.40, "min_test_spans": 100,
+         "max_template_overlap": 0, "min_test_negatives_per_variety": 100}
+REAL_PROMPT_PREFIXES = ("wildchat", "aya")
+VARIETIES = ("si", "ta", "si-en", "ta-en", "si-rom", "ta-rom")
 
 
 def report(folder: Path) -> dict:
@@ -44,7 +55,13 @@ def report(folder: Path) -> dict:
     templates = {"distinct_train": len(tpl["train"]), "distinct_test": len(tpl["test"]),
                  "test_templates_also_in_train": len(shared),
                  "test_negatives_using_a_train_template": sum(tpl["test"][t] for t in shared)}
+    pii_src = {s: dict(Counter(r["id"].split(":", 1)[0].removesuffix("-tr") for r in recs if r["spans"]))
+               for s, recs in splits.items()}
+    test_pii = sum(pii_src["test"].values())
+    real = sum(n for k, n in pii_src["test"].items() if k in REAL_PROMPT_PREFIXES)
     out = {"records": {s: len(v) for s, v in splits.items()}, "hard_negatives": neg,
+           "pii_records_by_source": pii_src,
+           "test_real_prompt_share": round(real / test_pii, 3) if test_pii else 0,
            "negative_templates": templates,
            "hard_negatives_by_variety": neg_var,
            "spans_by_label": {lab: {s: counts[s][lab] for s in splits} for lab in sorted(set().union(*counts.values()))},
@@ -53,10 +70,42 @@ def report(folder: Path) -> dict:
     return out
 
 
+def gate(rep_: dict, g: dict = GATES) -> list[str]:
+    """Targets not met (empty list = all met)."""
+    fails = []
+    for lab, s in rep_["test_values_seen_in_train"].items():
+        if s["share"] > g["max_seen_share"]:
+            fails.append(f"#17 {lab}: {s['seen_in_train']} of {s['test_spans']} test values also in train")
+    if rep_["test_real_prompt_share"] < g["min_real_prompt_share"]:
+        fails.append(f"#18 real prompts are {rep_['test_real_prompt_share']:.0%} of test PII records "
+                     f"(target {g['min_real_prompt_share']:.0%})")
+    for lab, by in rep_["spans_by_label"].items():
+        if by["test"] < g["min_test_spans"]:
+            fails.append(f"#19 {lab}: {by['test']} test spans (target {g['min_test_spans']})")
+    t = rep_["negative_templates"]["test_negatives_using_a_train_template"]
+    if t > g["max_template_overlap"]:
+        fails.append(f"#20 {t} test hard negatives use a train template")
+    by_var = rep_["hard_negatives_by_variety"]["test"]
+    for v in VARIETIES:
+        if by_var.get(v, 0) < g["min_test_negatives_per_variety"]:
+            fails.append(f"#20 {v}: {by_var.get(v, 0)} test hard negatives "
+                         f"(target {g['min_test_negatives_per_variety']})")
+    return fails
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("folder", type=Path)
-    print(json.dumps(report(ap.parse_args(argv).folder), indent=2, ensure_ascii=False))
+    ap.add_argument("--gate", action="store_true", help="exit 1 unless every dataset target (GATES) is met")
+    args = ap.parse_args(argv)
+    r = report(args.folder)
+    print(json.dumps(r, indent=2, ensure_ascii=False))
+    if args.gate:
+        fails = gate(r)
+        print("\nGATES:", "all targets met" if not fails else f"{len(fails)} not met")
+        for f in fails:
+            print("  NOT MET", f)
+        return 1 if fails else 0
     return 0
 
 

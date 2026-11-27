@@ -159,7 +159,7 @@ def run(src: Path, dst: Path) -> dict:
                     old = json.loads(line)
                     ov = old.get("validation") or {}
                     if ov.get("human") or ov.get("judges"):
-                        kept[old["id"]] = ov
+                        kept[old["id"]] = {**ov, "_text": old.get("text")}
         n = passed = 0
         tmp_path = Path(str(out_path) + ".tmp")
         with open(path, encoding="utf-8") as fin, open(tmp_path, "w", encoding="utf-8", newline="\n") as fout:
@@ -174,6 +174,12 @@ def run(src: Path, dst: Path) -> dict:
                 if val.get("status") in (None, "unchecked", "auto_passed", "auto_failed"):
                     val["status"] = "auto_failed" if failed else "auto_passed"
                 old = kept.get(rec["id"])
+                if old and old.get("_text") is not None and old["_text"] != rec["text"]:
+                    # the text changed after review (held-out rewrite, values re-drawn): the old verdict
+                    # was about other text, so drop it and send the record back to review
+                    old = None
+                    rec["tags"] = sorted(set(rec.get("tags", [])) | {"changed_after_review"})
+                    report.setdefault("changed_after_review", []).append(rec["id"])
                 if old:
                     for k in ("human", "judges"):
                         if old.get(k):
