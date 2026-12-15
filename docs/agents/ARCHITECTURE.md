@@ -51,16 +51,17 @@ invoice number shaped like a NIC, 07X tracking number shaped like a phone…). V
 
 The first detector layer. Free, offline, standard library only.
 
-- `regex_engine.py`: `detect(text)` -> list of `Detection` (start, end, label, subtype, value, score, rule, reasons);
-  `mask(text)`. Each rule is pattern -> validator -> context: NIC day code gives birth date and sex, phones follow
-  the TRCSL number plan, cards need a network range and Luhn, IPs go through `ipaddress` (private, netmask and
-  loopback addresses are ignored), plates need a province code or a vehicle word. `reasons` feeds the warnings (L3).
-- `cues.py`: the English, romanised, Sinhala and Tamil words that decide ambiguous numbers (nearest word wins).
-  Agent-written Sinhala/Tamil: needs native review.
+- `regex_engine.py` (2.0): `detect(text, min_score=0.5)` -> list of `Detection` (start, end, label, subtype, value, score,
+  rule, reasons, decoded); `mask(text)`. Each rule is pattern -> validator -> context: NICs need a possible day code,
+  phones follow the number plan, cards need a network range and Luhn, IPs go through `ipaddress` (private, netmask
+  and loopback addresses are ignored), plates need a province code or a vehicle word. A rejected candidate does not hide
+  the value after it (`_scan`). `reasons` feeds the warnings (L3); `decoded` is personal data and must not be logged.
+- `cues.py`: English, romanised, Sinhala and Tamil words. `near` confirms a number; `named` contradicts it and needs the
+  word to name that number directly. Agent-written Sinhala/Tamil: needs native review.
 - `evaluate.py`: exact-match scores per type and variety, false positives on hard negatives, latency.
-- `score` is hand-set, not a probability. **NIC/PHONE below 0.9 means "the format fits but nothing nearby confirms
-  it"**; the span merger must ask XLM-R about those, because 10- and 12-digit numbers are also invoice and tracking
-  numbers (DECISIONS 2026-12-15).
+- `score` is hand-set, not a probability: >= 0.9 distinctive format or supporting word, 0.5-0.9 format fits, < 0.5 a word
+  says it is something else. The merger should call `detect(text, 0)` and ask XLM-R about NIC/PHONE below 0.9, because
+  10- and 12-digit numbers are also invoice and tracking numbers (DECISIONS 2026-12-15).
 
 ## L2 detector: XLM-R (`src/ner`)
 
@@ -115,5 +116,5 @@ disk and is copied to Drive every 5 minutes by `src/common/colab.py`).
 
 ## Tests
 
-`tests/test_*.py` (140 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
+`tests/test_*.py` (153 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
 translation engine, validation/splits/negatives, L1 regex engine. Run with the venv Python; pytest is not installed.

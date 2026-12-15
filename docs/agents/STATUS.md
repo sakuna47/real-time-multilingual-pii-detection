@@ -18,7 +18,7 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 9 | Stage 2 on Colab (Nemotron + WildChat + Aya), merged locally | **done** — Sri Lankan dataset complete (see "Dataset assessment") |
 | 10 | Phase 2: AI4Privacy → v1 migration and translation through the same engine | not started |
 | 11 | Detector training (XLM-R stages A and B, GLiNER), learning curve | XLM-R code and notebook ready, not trained; GLiNER not started |
-| 11a | L1 regex engine (`src/detect`, engine 1.0) | **done**, scored once on validate/test; cue words need native review |
+| 11a | L1 regex engine (`src/detect`, engine 2.0) | **done**, rebuilt after review, versions 1.0 and 2.0 both reported; cue words need native review |
 | 12 | Label set v2 (BANK_ACCOUNT, CREDIT_CARD, VEHICLE_NUMBER): code, tests, re-import, DeepSeek run, checks, splits | **done**; 1,974 v2 records **not human-reviewed yet** (sheet `data/review/v2_types.html`) |
 
 ## Data that exists
@@ -119,28 +119,39 @@ reused for free; only the unfinished part is paid. Do not use chunking for this 
 
 ## L1 regex engine, 2026-12-15
 
-Reports: `data/results/l1_regex_v1_{train,validate,test,multiner}.json`. Exact span + type match.
+Reports: `data/results/l1_regex_{v1,v2}_{train,validate,test,multiner}.json`. Exact span + type match.
+**Engine 2.0 (current)** is a rebuild after a code review found inputs that 1.0 missed or got wrong.
 
-| Test type | P | R | F1 | gold |
-|---|---|---|---|---|
-| NIC | 0.718 | 0.986 | 0.831 | 284 |
-| PHONE | 0.752 | 1.000 | 0.858 | 596 |
-| EMAIL | 0.992 | 1.000 | 0.996 | 895 |
-| IP_ADDRESS | 0.994 | 1.000 | 0.997 | 168 |
-| CREDIT_CARD | 1.000 | 1.000 | 1.000 | 140 |
-| PLATE | 0.989 | 0.989 | 0.989 | 87 |
-| CVV | 1.000 | 0.905 | 0.950 | 63 |
-| CHASSIS | 1.000 | 1.000 | 1.000 | 102 |
-| **micro** | 0.880 | 0.995 | 0.934 | 2,335 |
+| Test type | 1.0 P / R / F1 | 2.0 P / R / F1 | gold |
+|---|---|---|---|
+| NIC | .718 / .986 / .831 | .722 / .986 / .833 | 284 |
+| PHONE | .752 / 1.000 / .858 | .752 / 1.000 / .858 | 596 |
+| EMAIL | .992 / 1.000 / .996 | .992 / 1.000 / .996 | 895 |
+| IP_ADDRESS | .994 / 1.000 / .997 | .994 / 1.000 / .997 | 168 |
+| CREDIT_CARD | 1.000 / 1.000 / 1.000 | 1.000 / 1.000 / 1.000 | 140 |
+| PLATE | .989 / .989 / .989 | 1.000 / .966 / .983 | 87 |
+| CVV | 1.000 / .905 / .950 | 1.000 / .921 / .959 | 63 |
+| CHASSIS | 1.000 / 1.000 / 1.000 | 1.000 / 1.000 / 1.000 | 102 |
+| **micro** | .880 / .995 / .934 | .881 / .995 / .935 | 2,335 |
+| hard negatives flagged | 308 of 971 (31.7%) | 305 of 971 (31.4%) | |
 
-- **Main weakness:** 308 of 971 test hard negatives (31.7%) trigger a detection, against 0 of 2,374 on train.
-  Their wordings are held out, so the cue words do not know them: tracking numbers shaped like phones 195/195,
-  invoice numbers shaped like NICs 110/166. Validate shows the same (166 of 609, 27.3%).
-- Without the hard negatives, test is P 0.997 / R 0.995. With only confirmed NIC/PHONE (score >= 0.9) it is
-  P 0.995 / R 0.951 and 3 of 971 hard negatives: the merger + XLM-R should decide the unconfirmed ones.
-- multiNER (11,508 sentences, no gold for these types): 8 detections in total. Latency on the PC: median 0.5-1 ms, p95 2-4 ms (two runs).
+- **How to read it:** the split scores are practically unchanged. The gain is on inputs the dataset does not contain:
+  card followed by a CVV, `cvv:123`, a phone after another number, "my order is late, call 077...", values in links,
+  more ways to write phones and NICs, invisible characters, very long inputs. `tests/test_detect.py` covers them.
+- **Scoring history (state in the thesis):** 1.0 was scored on validate/test, then again after 7 records were removed.
+  2.0 was changed using train and the review's own examples only, frozen, then scored once. So the test split has
+  been used for two engine versions.
+- **Main weakness, not fixed:** look-alike numbers with held-out wordings. Test: tracking numbers shaped like phones
+  195/195, invoice numbers shaped like NICs 108/166, receipts 2/111, every other kind 0. Validate 165/609 (27.1%).
+  Report the rate per kind: the average depends on the mix of kinds.
+- Operating points on test: PII records only P .997 / R .995. Only score >= 0.9 for NIC/PHONE: P .996 / R .946,
+  2 of 971 hard negatives. The merger + XLM-R should decide the unconfirmed ones.
+- Costs of 2.0: confirmed-only recall fell (.951 -> .946; a bare "id" no longer confirms a NIC), test plates 86 -> 84 of
+  87, and latency rose to a median of 0.8-1.2 ms, p95 about 3 ms.
+- New Sinhala/Tamil cue words in `cues.py` (car, bus, bike, lorry, van, plate and others) **need native review**.
 - **Limits to state in the thesis:** values are synthetic and generated from the same format rules the engine
-  checks, so recall is optimistic; train scores for hard negatives only show fit to known wordings.
+  checks, so recall means recall on our own formats; train scores for hard negatives only show fit to known wordings;
+  hard-negative base texts were filtered with L1 itself, so they cannot show L1 errors on real social text.
 - **Data issue fixed:** 7 records (6 train, 1 test) were removed on 2026-12-15 because their public source text held
   what looks like a real person's identifier: 5 hard negatives with phone numbers, 1 with a referral link (name +
   number), 1 WildChat record with part of an email address. They were removed, not labelled.

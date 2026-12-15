@@ -3,6 +3,7 @@ All numbers are synthetic."""
 
 import random
 import sys
+import time
 from datetime import date
 from pathlib import Path
 
@@ -25,8 +26,9 @@ def test_nic_old_and_new_with_explanation():
                        (nic.make_new(date(1992, 3, 1), female, rng), "NIC_NEW")):
             (d,) = detect(f"My NIC is {v}.")
             assert (d.label, d.subtype, d.value) == ("ID_NUMBER", sub, v)
-            why = " ".join(d.reasons)
-            assert "1992-03-01" in why and why.count("female" if female else "sex male") == 1, why
+            assert d.decoded == f"birth date 1992-03-01, sex {'female' if female else 'male'}"
+            assert "1992" not in " ".join(d.reasons)             # personal data stays out of the loggable part
+            assert "decoded" not in d.to_dict() and "value" not in d.to_dict() and d.to_dict(personal=True)["value"] == v
 
 
 def test_nic_impossible_values_rejected():
@@ -73,6 +75,7 @@ def test_card_needs_network_and_luhn():
     assert found(f"card {c}") == [("CREDIT_CARD", c)]
     bad = c[:-1] + str((int(c[-1]) + 1) % 10)
     assert found(f"card {bad}") == []
+    assert found("card 4242 4242 4242 4242") == [("CREDIT_CARD", "4242 4242 4242 4242")]     # a demo card still counts
     assert card_network("4242424242424242") == "Visa" and card_network("9999999999999995") is None
     assert found("CVV: 123") == [("CVV", "123")] and found("123 apples") == []
     assert found("CVV 6528") == [("CVV", "6528")]  # not a number plate
@@ -111,6 +114,119 @@ def test_negatives_skip_sentences_with_contacts():
     assert negatives.make("t:2", ok + " call 0771234567", *args, random.Random(1)) is None
     assert negatives.make("si_en_social:003297", ok, *args, random.Random(1)) is None    # excluded source
     assert negatives.make("t:3", ok + " a.b@example.com", *args, random.Random(1)) is None
+
+
+def masked(cases):
+    """(text, expected mask) pairs; reports every difference at once."""
+    wrong = [(t, mask(t), want) for t, want in cases if mask(t) != want]
+    assert not wrong, wrong
+
+
+CARD = card.card_for("per-1-1").number if len(card.card_for("per-1-1").number) == 16 else "4242424281937500"
+CARD_4 = " ".join(CARD[i:i + 4] for i in range(0, 16, 4))
+
+
+def test_rejected_candidate_does_not_hide_the_next():
+    masked([(f"{CARD_4} 123", "[CREDIT_CARD] 123"), (f"exp 1227 {CARD_4}", "exp 1227 [CREDIT_CARD]"),
+            ("OTP 0123 077 123 4567", "OTP 0123 [PHONE]"), ("Flat 0112 077 123 4567", "Flat 0112 [PHONE]")])
+
+
+def test_words_about_something_else_do_not_delete_real_values():
+    masked([("Deliver my order, my number is 0771234567", "Deliver my order, my number is [PHONE]"),
+            ("parcel eka gena 0771234567 call karanna", "parcel eka gena [PHONE] call karanna"),
+            ("a lot of people, 0771234567", "a lot of people, [PHONE]"),
+            ("මගේ ඇණවුම ගැන 0771234567 අමතන්න", "මගේ ඇණවුම ගැන [PHONE] අමතන්න"),
+            ("என் ஆர்டர் பற்றி 0771234567 அழைக்கவும்", "என் ஆர்டர் பற்றி [PHONE] அழைக்கவும்"),
+            ("My account is locked, 199212345678", "My account is locked, [NIC]"),
+            (f"my order was charged to {CARD}", "my order was charged to [CREDIT_CARD]")])
+
+
+def test_doubtful_values_are_kept_for_the_merger():
+    for t in ("order number 0771234567", "invoice number එක 199212345678", "கணக்கு எண் 199212345678"):
+        assert detect(t) == []
+        (d,) = detect(t, min_score=0)
+        assert d.score < 0.5 and "but the words before it suggest" in " ".join(d.reasons), d
+
+
+def test_score_bands_follow_the_context():
+    def score(t):
+        return detect(t, 0)[0].score
+    for t in ("my id 199212345678", "ID: 199212345678", "මගේ id එක 199212345678", "call 0771234567"):
+        assert score(t) >= 0.9, t
+    for t in ("student id 199212345678", "booking ID is 199212345678", "jathika pola ekata 199212345678", "0771234567",
+              "android " + "b" * 56 + " 199212345678", "199212345678 " + "c" * 25 + " nice"):     # no cue, or a cut-off word
+        assert 0.5 <= score(t) < 0.9, t
+
+
+def test_more_ways_to_write_numbers():
+    for t in ("+94 (77) 123 4567", "077/1234567", "077  123  4567", "077 - 123 4567", "+94 077 123 4567", "0112 345 678",
+              "(077) 123 4567", "077\u200b1234567", "\uff10\uff17\uff171234567"):
+        assert mask(t) == "[PHONE]", t
+    masked([("0771234567-0712345678", "[PHONE]-[PHONE]"), ("077 123 4567 071 234 5678", "[PHONE] [PHONE]"),
+            ("Tel0771234567", "Tel[PHONE]"), ("call 94 77 123 4567", "call [PHONE]")])
+    for v in ("92 123 4567 V", "92-123-4567V", "1992 123 4567 8", "19921234 5678", "9212\u200b34567V"):
+        assert mask(f"NIC {v}") == "NIC [NIC]", v
+    masked([("NIC921234567V", "NIC[NIC]"), ("921234567Vta", "[NIC]ta"), ("WP CAB-1234ta", "[VEHICLE_NUMBER]ta"),
+            ("cvv:123", "cvv:[CREDIT_CARD]"), ("CVV2 123", "CVV2 [CREDIT_CARD]"), ("cvv-123", "cvv-[CREDIT_CARD]")])
+
+
+def test_offsets_with_invisible_characters_point_into_the_original():
+    t = "x\u200b 077\u200b123\u200d4567\u200b, a@example.com"
+    ds = detect(t)
+    assert [t[d.start:d.end] for d in ds] == [d.value for d in ds] == ["077\u200b123\u200d4567", "a@example.com"]
+
+
+def test_links():
+    masked([("https://wa.me/94771234567", "https://wa.me/[PHONE]"), ("https://x.lk/item/0771234567", "https://x.lk/item/0771234567"),
+            ("https://x.lk/f?nic=199212345678&phone=0771234567", "https://x.lk/f?nic=[NIC]&phone=[PHONE]"),
+            ("postgres://admin:secret@db.example.com", "postgres://admin:secret@db.example.com")])
+
+
+def test_email_edges():
+    masked([("_kamal@example.com", "[EMAIL]"), ("...kamal@example.com", "...[EMAIL]"), ("kamal..x@example.com", "[EMAIL]"),
+            ("KAMAL@EXAMPLE.LKta", "[EMAIL]ta"), ("kamal@example.com.Please reply", "[EMAIL].Please reply"),
+            ("kamal@gmail.comMy NIC", "[EMAIL]My NIC"), ("kamal\uff20example.com", "[EMAIL]")])
+
+
+def test_ordinary_text_is_left_alone():
+    for t in ("UP TO 2024", "WP IN 2024", "my bus leaves at 10 2024", "car costs 25 5000", "registered 12-2024", "my car is a BMW 2020",
+              "ප්\u200dරථම පිටුව 12-3456", "கிரெடிட் கார்டு 12 3456", "කාර්යාලය CAB-1234", "a::b", "face::add()", "fe80::1",
+              "node version is 1.2.3.4", "ver. 1.2.3.4", "ISO9001-123456", "commit A1B2C3D4E5F6A7B8C", "what is a cvv? I paid 500 rupees",
+              "CVV shown in 2025 policy", "cid branch room 204", "+100000000 rupees", "921234567 x 3", "1992 1234 5678 9010",
+              "071 234 5678 9012", "hash 0712345678abcdef"):
+        assert mask(t) == t, (t, mask(t))
+
+
+def test_mapped_ipv6_is_masked_whole():
+    masked([("::ffff:8.8.8.8", "[IP_ADDRESS]"), ("IP:203.0.113.9", "IP:[IP_ADDRESS]"), ("IP :203.0.113.9 x", "IP :[IP_ADDRESS] x")])
+
+
+def test_impossible_leap_day_is_not_explained_as_a_date():
+    (d,) = detect("NIC 910601234V")                # day 60 = 29 Feb, but 1991 had none
+    assert d.subtype == "NIC_OLD" and d.decoded is None
+    assert detect("NIC 920601234V")[0].decoded == "birth date 1992-02-29, sex male"
+
+
+def test_random_text_keeps_offsets_valid():
+    rng = random.Random(5)
+    bits = ["0771234567", "077 123 4567", "921234567V", "199212345678", "a.b@example.com", CARD, CARD_4, "203.0.113.9", "2001:db8::1",
+            "WP CAB-1234", "CAB-1234", "cvv 123", "NZE141-6012345", "order", "car", "call", "NIC", "ගිණුම", "எண்", "ශ්\u200dරී", "\u200b",
+            "\u00a0", "\uff11", " ", "\n", "-", ".", ":", "+94", "0", "9", "(", ")", "https://x.lk/?a=", "\U0001f600", "ta"]
+    for _ in range(3000):
+        t = "".join(rng.choice(bits) for _ in range(rng.randint(1, 14)))
+        for low in (0, 0.5):
+            ds = detect(t, low)
+            assert all(t[d.start:d.end] == d.value and d.value for d in ds), t
+            assert all(a.end <= b.start for a, b in zip(ds, ds[1:])), t
+
+
+def test_long_input_stays_fast():
+    for bit in ("kamal@example.com, ", "203.0.113.9 ", "cvv 123 ", "NZE141-6012345 CAB-1234 ", "0771234567 ", "199212345678 ",
+                "1 ", "a@a.", "a:", "0 ", "http://a=1"):
+        t = (bit * 4000)[:40_000]
+        t0 = time.perf_counter()
+        detect(t)
+        assert time.perf_counter() - t0 < 4, (bit, time.perf_counter() - t0)      # version 1 needed 4.5 s and grew fourfold
 
 
 def test_evaluate_counts():

@@ -7,8 +7,9 @@ Types: NIC, PHONE, EMAIL, IP_ADDRESS, CREDIT_CARD, CVV, PLATE, CHASSIS. A detect
 start, end and type all equal a gold span. `overlap_recall` also counts a gold span covered by a detection
 of its type with other edges. False-positive rate = share of hard-negative records with any detection.
 
-`modes` splits the result by context: `pii_records_only` leaves the hard negatives out; `confirmed_only`
-drops NIC/PHONE detections scored below 0.9 (format fits but no supporting word or +94 prefix).
+`modes` shows other operating points: `pii_records_only` leaves the hard negatives out; `confirmed_only` drops
+NIC/PHONE detections scored below 0.9; `all_candidates` also keeps the doubtful ones (score below 0.5), which is
+what the span merger receives.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from pathlib import Path
 
 from .regex_engine import ENGINE_VERSION, detect
 
-CONFIRMED = 0.9               # NIC/PHONE at or above this have a supporting word, letter or prefix
+CONFIRMED = 0.9               # at or above: distinctive format or a supporting word
 
 TYPES = ("NIC", "PHONE", "EMAIL", "IP_ADDRESS", "CREDIT_CARD", "PLATE", "CVV", "CHASSIS")
 
@@ -51,7 +52,8 @@ def evaluate(records: list[dict]) -> tuple[dict, dict]:
     by_var: dict[str, Counter] = defaultdict(Counter)
     neg, neg_hit, kind, kind_hit = Counter(), Counter(), Counter(), Counter()
     errors: dict[str, list] = defaultdict(list)
-    pii_only, confirmed, confirmed_neg = Counter(), Counter(), 0
+    pii_only = Counter()
+    confirmed, confirmed_neg, everything, every_neg = Counter(), 0, Counter(), 0
     ms = []
     for r in records:
         text, var = r["text"], (r.get("ext") or {}).get("variety") or r["language"]["primary"]
@@ -63,8 +65,11 @@ def evaluate(records: list[dict]) -> tuple[dict, dict]:
         sure = {(d.start, d.end, k) for d in dets
                 if (k := type_of(d.label, d.subtype)) not in ("NIC", "PHONE") or d.score >= CONFIRMED}
         confirmed.update(tp=len(sure & gold), fp=len(sure - gold), fn=len(gold - sure))
+        cand = {(d.start, d.end, type_of(d.label, d.subtype)) for d in detect(text, 0)}
+        everything.update(tp=len(cand & gold), fp=len(cand - gold), fn=len(gold - cand))
         if "hard_negative" in r.get("tags", []):
             confirmed_neg += bool(sure)
+            every_neg += bool(cand)
             k = r["ext"].get("distractor_kind", "?")
             neg[var] += 1
             kind[k] += 1
@@ -94,7 +99,9 @@ def evaluate(records: list[dict]) -> tuple[dict, dict]:
         "micro": prf(sum(tp.values()), sum(fp.values()), sum(fn.values())),
         "modes": {"pii_records_only": prf(pii_only["tp"], pii_only["fp"], pii_only["fn"]),
                   "confirmed_only": {**prf(confirmed["tp"], confirmed["fp"], confirmed["fn"]),
-                                     "hard_negatives_with_detection": confirmed_neg}},
+                                     "hard_negatives_with_detection": confirmed_neg},
+                  "all_candidates": {**prf(everything["tp"], everything["fp"], everything["fn"]),
+                                     "hard_negatives_with_detection": every_neg}},
         "by_variety": {v: prf(c["tp"], c["fp"], c["fn"]) for v, c in sorted(by_var.items())},
         "hard_negatives": {"records": n_neg, "with_detection": sum(neg_hit.values()),
                            "false_positive_rate": round(sum(neg_hit.values()) / n_neg, 4) if n_neg else None,
