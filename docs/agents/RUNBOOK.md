@@ -39,6 +39,23 @@ py -m src.detect.evaluate data/splits/sri_lankan/train.jsonl --errors 10        
 py -m src.detect.evaluate data/splits/sri_lankan/test.jsonl --out data/results/<name>.json   # final score, no --errors
 ```
 
+### XLM-R (training needs a GPU: use Colab)
+
+```bash
+py -m pip install torch --index-url https://download.pytorch.org/whl/cpu   # PC without a GPU
+py -m pip install -r requirements-train.txt
+py -m src.ner.data data/splits/sri_lankan/train.jsonl --examples 20        # spans lost by tokenising
+py -m src.ner.english                                                      # stage A data
+py -m src.ner.pack                                                         # -> data/export/ner_training.zip
+py -m src.ner.train --out data/models/smoke --limit 160 --epochs 2 --batch-size 8 --max-len 256   # code check on CPU
+py -m src.ner.predict <model dir> --text "..."
+```
+
+Colab: upload the zip to `MyDrive/PII_Project/`, open `notebooks/04_xlmr_training.ipynb` from branch `Data` (push
+first), choose a GPU runtime, run the cells in order. Re-run `english` and `pack` whenever the splits change. Models are
+trained on local disk and only the best epoch is copied to Drive: replacing 3 GB checkpoints on mounted Drive fills
+its trash and the 15 GB quota.
+
 ## 3. Paid steps (ask the user first; check cost before and after)
 
 ```bash

@@ -62,6 +62,20 @@ The first detector layer. Free, offline, standard library only.
   it"**; the span merger must ask XLM-R about those, because 10- and 12-digit numbers are also invoice and tracking
   numbers (DECISIONS 2026-12-15).
 
+## L2 detector: XLM-R (`src/ner`)
+
+Token classifier for the 12 `XLMR_LABELS` (BIO, 25 classes) on `FacebookAI/xlm-roberta-base`.
+
+- `data.py`: character spans <-> token labels. Every subword is labelled (endings are written onto values); windows of
+  384 tokens overlapping by 96; punctuation glued to digits ("3.") is ignored when labelling and trimmed from predictions.
+  Highest reachable recall after tokenising: 99.65% on train, 99.59% on validate.
+- `english.py`: stage A data, AI4Privacy English -> `splits/english_pii/` (35,153 train / 1,912 validate). Drops the
+  English originals of every Sri Lankan validate/test record.
+- `train.py`: plain PyTorch loop; exact-span F1 on validate after each epoch picks `best/`; `last/` resumes a stopped
+  run; `--fraction` gives nested subsets for the learning curve. Refuses a test file.
+- `predict.py`: `Tagger` (text -> spans with scores), entity-level report, hard-negative rate, latency.
+- `pack.py` + `notebooks/04_xlmr_training.ipynb`: training on a Colab GPU.
+
 ## LLM layer (`src/llm`)
 
 - `get_llm(role)` builds an `LLM` from `configs/llm.toml`: provider adapter + rate limiter + retry (429/5xx/timeouts
@@ -101,5 +115,5 @@ disk and is copied to Drive every 5 minutes by `src/common/colab.py`).
 
 ## Tests
 
-`tests/test_*.py` (130 tests, offline): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
+`tests/test_*.py` (140 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
 translation engine, validation/splits/negatives, L1 regex engine. Run with the venv Python; pytest is not installed.

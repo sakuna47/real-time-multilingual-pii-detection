@@ -17,7 +17,7 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 8 | Stage 1 (~1,000 records, local) + human review | done |
 | 9 | Stage 2 on Colab (Nemotron + WildChat + Aya), merged locally | **done** — Sri Lankan dataset complete (see "Dataset assessment") |
 | 10 | Phase 2: AI4Privacy → v1 migration and translation through the same engine | not started |
-| 11 | Detector training (XLM-R stage 2/3, GLiNER), learning curve | not started |
+| 11 | Detector training (XLM-R stages A and B, GLiNER), learning curve | XLM-R code and notebook ready, not trained; GLiNER not started |
 | 11a | L1 regex engine (`src/detect`, engine 1.0) | **done**, scored once on validate/test; cue words need native review |
 | 12 | Label set v2 (BANK_ACCOUNT, CREDIT_CARD, VEHICLE_NUMBER): code, tests, re-import, DeepSeek run, checks, splits | **done**; 1,974 v2 records **not human-reviewed yet** (sheet `data/review/v2_types.html`) |
 
@@ -152,7 +152,8 @@ Reports: `data/results/l1_regex_v1_{train,validate,test,multiner}.json`. Exact s
 
 ## Immediate next steps (in order)
 
-Next (2026-12-15): native review of `src/detect/cues.py`; freeze test; XLM-R training.
+Next (2026-12-15): XLM-R code is ready (`src/ner`, notebook 04), **not trained yet**: run the notebook on a Colab GPU.
+Also: native review of `src/detect/cues.py`; review and freeze the test split.
 The list below is from November and is finished.
 
 

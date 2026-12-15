@@ -1,0 +1,5 @@
+# XLM-R training and inference (src/ner). Colab already has torch with CUDA: install only the rest there.
+# PC without a GPU: pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.4
+transformers>=4.46
+safetensors

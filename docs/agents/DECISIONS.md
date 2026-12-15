@@ -39,6 +39,9 @@ Settled with the user. Each has a reason; do not change one without asking the u
 | 2026-12-15 | **L1 rules are tuned on train only**; validate and test were scored once with engine 1.0. The held-out hard-negative words (courier, bill, reference ...) are deliberately **not** added to `cues.py` | They appear only in validate/test, so adding them after seeing the scores would be tuning on the test set |
 | 2026-12-15 | L1 reports NIC/PHONE numbers without a supporting word at a **score below 0.9** instead of dropping them; the span merger lets XLM-R confirm or reject them | Dropping them loses ~10-14% of NICs and phones; keeping them all flags 32% of unseen look-alike numbers. Word lists cannot cover every wording; context is the model's job |
 | 2026-12-15 | Records whose public source text holds a real-looking personal identifier are **removed, not labelled** (`configs/excluded_sources.txt`, ids only) | Labelling would keep real personal data in the dataset; hard negatives must be PII-free |
+| 2026-12-15 | **XLM-R trains in two stages**: A = English AI4Privacy (1 epoch), B = Sri Lankan train split (5 epochs, best epoch by validate micro F1). The ablation compares B with and without A, and A alone | Earlier plan; A alone against A+B shows what the Sri Lankan dataset adds |
+| 2026-12-15 | Stage A leaves out the English originals of every Sri Lankan validate/test record, with all parts of the same AI4Privacy document (570 records) | Those records are translations of the originals: training on them would leak test content |
+| 2026-12-15 | The test split is scored only after it is reviewed and frozen; model choices use validate. Validate and test share the held-out hard-negative wordings, so the hard-negative rate on test is not fully independent of epoch selection (state this in the thesis) | Keeps the final score honest |
 
 ## Planned but not built
 
