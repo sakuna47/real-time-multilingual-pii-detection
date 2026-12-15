@@ -121,7 +121,7 @@ XLM-R; `regex` labels are detected only by the L1 regex engine. All the other v1
 | target | Mapping |
 |---|---|
 | `xlmr` | `ID_NUMBER` + `NIC_OLD`/`NIC_NEW` → `NIC`; other `ID_NUMBER` → `ID_NUMBER`; `CREDIT_CARD`, `VEHICLE_NUMBER` → O. The 12 XLM-R types: NIC, PHONE, EMAIL, IP_ADDRESS, PERSON, ADDRESS, LOCATION, DOB, ID_NUMBER, BANK_ACCOUNT, USERNAME, PASSWORD |
-| `regex` | NIC, PHONE, EMAIL, `CREDIT_CARD`/`NUMBER`, `VEHICLE_NUMBER`/`PLATE`; everything else → O (a bare CVV or chassis number is not regex-detectable) |
+| `regex` | NIC, PHONE, EMAIL, `CREDIT_CARD`/`NUMBER`, `VEHICLE_NUMBER`/`PLATE`; everything else → O (a bare CVV or chassis number is not regex-detectable; the L1 engine, `src/detect`, reports them as extras when a word or a table row supports them) |
 
 NIC stays a subtype of `ID_NUMBER` in storage, so the data never needs rewriting if the mapping changes.
 

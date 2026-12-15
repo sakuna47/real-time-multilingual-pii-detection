@@ -15,7 +15,7 @@ Read this file first, then the documents it points to before changing anything.
 
 Final-year project: a real-time, explainable PII detector for prompts sent to AI chatbots, with Sri Lankan
 PII (NIC numbers, +94 phones, local names and addresses) in Sinhala, Tamil, English and code-mixed text
-(Singlish, Tanglish). This repository currently contains the **dataset pipeline**, not the detector: it
+(Singlish, Tanglish). This repository currently contains the **dataset pipeline** and the first detector layer (L1 regex, `src/detect`). The pipeline
 builds a Sri Lankan Sinhala/Tamil PII dataset by translating and localising existing English PII datasets
 with an LLM, filling placeholders with synthetic Sri Lankan values generated in code, validating, and
 having a human review samples. Detector training (XLM-R, GLiNER), the FastAPI backend and the Chrome
@@ -38,6 +38,7 @@ src/pii_data/             record validator, manifests, train/dev/test splits
 src/sources/              importers: Nemotron-PII, WildChat, Aya, multiNER, code-mix pools, FLORES
 src/sl_gen/               NIC/phone/persona/value generators, resources builder, hard negatives
 src/translate/            placeholder-translation engine + translator benchmark
+src/detect/               L1 regex engine (NIC, phone, email, IP, card, plate), cue words, evaluation
 src/validate/             deterministic checks, review sheet export/import
 notebooks/03_sl_dataset.ipynb   Colab runner (outputs to Google Drive)
 01_/02_*.ipynb            original AI4Privacy download/exploration notebooks (phase 2 input)
@@ -53,7 +54,7 @@ Windows PC, Python 3.14 in a virtualenv. Always use the venv interpreter:
 .venv/Scripts/python.exe -m pip install -r requirements.txt
 ```
 
-Run every test suite (78 tests, all offline, no keys needed) before committing:
+Run every test suite (130 tests, all offline, no keys needed) before committing:
 
 ```bash
 for t in tests/test_*.py; do .venv/Scripts/python.exe "$t" | tail -1; done

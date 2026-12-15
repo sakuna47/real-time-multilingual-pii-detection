@@ -32,6 +32,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
+from ..common.excluded import excluded_sources
 from ..common.paths import data_root, sources_dir
 from ..common.runinfo import run_id as make_run_id
 from ..llm import get_llm
@@ -96,7 +97,7 @@ def load_source(name: str, *, limit: int | None, seed: int, all_aya: bool = Fals
             continue
         for line in open(path, encoding="utf-8"):
             r = json.loads(line)
-            if len(r["text"]) > max_chars:
+            if len(r["text"]) > max_chars or r["id"] in excluded_sources():
                 continue
             if name in ("nemotron", "ai4privacy") and ("has_unmapped_pii" in r["tags"] or not r["spans"]):
                 continue

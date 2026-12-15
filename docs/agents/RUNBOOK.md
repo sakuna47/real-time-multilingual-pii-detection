@@ -31,6 +31,14 @@ py -m src.llm.cost                                             # spend + remaini
 py -m src.pii_data <file.jsonl> [...]                          # validate records
 ```
 
+### L1 regex engine
+
+```bash
+py -m src.detect.regex_engine "my NIC is 921234567V"                                  # try one text
+py -m src.detect.evaluate data/splits/sri_lankan/train.jsonl --errors 10              # tune on train only
+py -m src.detect.evaluate data/splits/sri_lankan/test.jsonl --out data/results/<name>.json   # final score, no --errors
+```
+
 ## 3. Paid steps (ask the user first; check cost before and after)
 
 ```bash

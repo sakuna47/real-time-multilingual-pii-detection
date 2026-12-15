@@ -1,0 +1,9 @@
+# Source records never used again: their public text holds what looks like a real person's identifier.
+# One source id per line (ids only, never the value). Read by src/common/excluded.py.
+si_en_social:003297
+si_en_social:003865
+si_en_social:007221
+si_en_social:007399
+si_en_social:008602
+si_en_social:010158
+wildchat:en:c5f57620441e2a1b68627c593f5147a4

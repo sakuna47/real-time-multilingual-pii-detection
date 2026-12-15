@@ -35,8 +35,10 @@ import sys
 import unicodedata
 from datetime import date, timedelta
 
+from ..common.excluded import excluded_sources
 from ..common.paths import data_root, sources_dir
 from ..common.runinfo import git_commit, utc_now
+from ..detect.regex_engine import detect
 from ..pii_data.manifest import write_manifest
 from ..pii_data.record import SCHEMA_VERSION, detect_scripts, validate_record
 from .card import luhn_valid
@@ -159,6 +161,11 @@ def base_pool(variety: str) -> list[tuple[str, str, dict]]:
     return out
 
 
+def has_identifier(text: str) -> bool:
+    """True if a base text already holds something that looks like a person's phone, NIC, email or card."""
+    return any(d.label in ("PHONE", "ID_NUMBER", "EMAIL", "CREDIT_CARD") for d in detect(text))
+
+
 def make(base_id: str, text: str, origin: dict, variety: str, rng: random.Random,
          clauses: dict | None = None, id_suffix: str = "") -> dict | None:
     clauses = clauses or CLAUSES
@@ -168,6 +175,8 @@ def make(base_id: str, text: str, origin: dict, variety: str, rng: random.Random
     heldout = is_heldout(base_id)
     clause = (HELDOUT if heldout else clauses)[kind][variety]
     base = unicodedata.normalize("NFC", text.strip())
+    if base_id in excluded_sources() or has_identifier(base):     # after the draws: other records stay the same
+        return None
     sep = " " if base.endswith((".", "?", "!", "।")) else ". "
     prefix = base + sep + clause.split("{X}")[0]
     full = unicodedata.normalize("NFC", prefix + value + clause.split("{X}")[1])

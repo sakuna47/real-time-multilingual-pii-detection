@@ -47,6 +47,21 @@ Hard negatives (`src/sl_gen/negatives.py`): real PII-free sentences (Aya, NLPC c
 SinMix2Mono Singlish) + an agent-written clause containing a PII-looking but harmless number (12-digit
 invoice number shaped like a NIC, 07X tracking number shaped like a phone…). Values go into `distractors[]`.
 
+## L1 regex engine (`src/detect`)
+
+The first detector layer. Free, offline, standard library only.
+
+- `regex_engine.py`: `detect(text)` -> list of `Detection` (start, end, label, subtype, value, score, rule, reasons);
+  `mask(text)`. Each rule is pattern -> validator -> context: NIC day code gives birth date and sex, phones follow
+  the TRCSL number plan, cards need a network range and Luhn, IPs go through `ipaddress` (private, netmask and
+  loopback addresses are ignored), plates need a province code or a vehicle word. `reasons` feeds the warnings (L3).
+- `cues.py`: the English, romanised, Sinhala and Tamil words that decide ambiguous numbers (nearest word wins).
+  Agent-written Sinhala/Tamil: needs native review.
+- `evaluate.py`: exact-match scores per type and variety, false positives on hard negatives, latency.
+- `score` is hand-set, not a probability. **NIC/PHONE below 0.9 means "the format fits but nothing nearby confirms
+  it"**; the span merger must ask XLM-R about those, because 10- and 12-digit numbers are also invoice and tracking
+  numbers (DECISIONS 2026-12-15).
+
 ## LLM layer (`src/llm`)
 
 - `get_llm(role)` builds an `LLM` from `configs/llm.toml`: provider adapter + rate limiter + retry (429/5xx/timeouts
@@ -86,5 +101,5 @@ disk and is copied to Drive every 5 minutes by `src/common/colab.py`).
 
 ## Tests
 
-`tests/test_*.py` (78 tests, offline): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
-translation engine, validation/splits/negatives. Run with the venv Python; pytest is not installed.
+`tests/test_*.py` (130 tests, offline): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
+translation engine, validation/splits/negatives, L1 regex engine. Run with the venv Python; pytest is not installed.

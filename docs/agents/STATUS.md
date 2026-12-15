@@ -1,4 +1,4 @@
-# Status (last updated 2026-11-21)
+# Status (last updated 2026-12-15)
 
 Update this file whenever a meaningful step finishes. Numbers below are exact unless marked "estimate".
 
@@ -18,6 +18,7 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 9 | Stage 2 on Colab (Nemotron + WildChat + Aya), merged locally | **done** — Sri Lankan dataset complete (see "Dataset assessment") |
 | 10 | Phase 2: AI4Privacy → v1 migration and translation through the same engine | not started |
 | 11 | Detector training (XLM-R stage 2/3, GLiNER), learning curve | not started |
+| 11a | L1 regex engine (`src/detect`, engine 1.0) | **done**, scored once on validate/test; cue words need native review |
 | 12 | Label set v2 (BANK_ACCOUNT, CREDIT_CARD, VEHICLE_NUMBER): code, tests, re-import, DeepSeek run, checks, splits | **done**; 1,974 v2 records **not human-reviewed yet** (sheet `data/review/v2_types.html`) |
 
 ## Data that exists
@@ -116,7 +117,44 @@ reused for free; only the unfinished part is paid. Do not use chunking for this 
   (`[pricing]` in `configs/llm.toml`). DeepSeek has no credit left (402); Gemini AI Studio key is free tier
   (20 requests/day/model) and not usable for runs.
 
+## L1 regex engine, 2026-12-15
+
+Reports: `data/results/l1_regex_v1_{train,validate,test,multiner}.json`. Exact span + type match.
+
+| Test type | P | R | F1 | gold |
+|---|---|---|---|---|
+| NIC | 0.718 | 0.986 | 0.831 | 284 |
+| PHONE | 0.752 | 1.000 | 0.858 | 596 |
+| EMAIL | 0.992 | 1.000 | 0.996 | 895 |
+| IP_ADDRESS | 0.994 | 1.000 | 0.997 | 168 |
+| CREDIT_CARD | 1.000 | 1.000 | 1.000 | 140 |
+| PLATE | 0.989 | 0.989 | 0.989 | 87 |
+| CVV | 1.000 | 0.905 | 0.950 | 63 |
+| CHASSIS | 1.000 | 1.000 | 1.000 | 102 |
+| **micro** | 0.880 | 0.995 | 0.934 | 2,335 |
+
+- **Main weakness:** 308 of 971 test hard negatives (31.7%) trigger a detection, against 0 of 2,374 on train.
+  Their wordings are held out, so the cue words do not know them: tracking numbers shaped like phones 195/195,
+  invoice numbers shaped like NICs 110/166. Validate shows the same (166 of 609, 27.3%).
+- Without the hard negatives, test is P 0.997 / R 0.995. With only confirmed NIC/PHONE (score >= 0.9) it is
+  P 0.995 / R 0.951 and 3 of 971 hard negatives: the merger + XLM-R should decide the unconfirmed ones.
+- multiNER (11,508 sentences, no gold for these types): 8 detections in total. Latency on the PC: median 0.5-1 ms, p95 2-4 ms (two runs).
+- **Limits to state in the thesis:** values are synthetic and generated from the same format rules the engine
+  checks, so recall is optimistic; train scores for hard negatives only show fit to known wordings.
+- **Data issue fixed:** 7 records (6 train, 1 test) were removed on 2026-12-15 because their public source text held
+  what looks like a real person's identifier: 5 hard negatives with phone numbers, 1 with a referral link (name +
+  number), 1 WildChat record with part of an email address. They were removed, not labelled.
+  Limit: the scan finds phones, NICs, emails and cards, **not names**; public social posts may still mention people. Splits are now **11,318 / 2,304 / 2,934**; all gates met; no other record changed.
+  The ids are in `configs/excluded_sources.txt`; the generators skip them, and `negatives.make` now refuses any base
+  text in which L1 finds a phone, ID, email or card. Scores above are after the removal.
+  Copies remain in the raw source downloads and in old `data/backup_*` folders, and in
+  `data/export/pii_project_upload.zip` (the November Drive upload pack); never in git.
+
 ## Immediate next steps (in order)
+
+Next (2026-12-15): native review of `src/detect/cues.py`; freeze test; XLM-R training.
+The list below is from November and is finished.
+
 
 1. **Confirm Nemotron stage 2** (above). If incomplete, resume it with `NEMOTRON_CHUNK = 0`.
 2. In Colab: save the cache to Drive (`colab.save_cache()`), re-run the first cell to pull the latest code.
@@ -129,7 +167,7 @@ reused for free; only the unfinished part is paid. Do not use chunking for this 
 
 - **Result (15:35-18:52):** DeepSeek $4.84 -> $2.29 (= $2.55). Written: WildChat +63 (ID prompts) +1,434;
   Nemotron TIN/IP 513, passwords 892, bank 1,498, usernames 598; AI4Privacy 937; Tamil negatives +~700.
-- **Splits now 11,324 / 2,304 / 2,935** (train / validate / test; validate file still `dev.jsonl`).
+- **Splits then 11,324 / 2,304 / 2,935** (train / validate / test; validate file still `dev.jsonl`).
   Test: real prompts 46% of PII records (WildChat 894, Aya 12, Nemotron 963, AI4Privacy 94); 0 test values
   seen in train for every type; lowest type IP_ADDRESS 168; non-NIC ID 239; 0 negatives on a train
   template; lowest negative variety ta-en 125. Checks: 16,562 / 17,189 passed.
