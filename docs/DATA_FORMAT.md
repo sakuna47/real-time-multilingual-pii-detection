@@ -330,6 +330,11 @@ order numbers that fail the Luhn check (`reference_number`), plate-shaped batch 
 account-shaped receipt numbers (`invoice_number`). `ext.distractor_kind` is `order_number_card`,
 `batch_code_plate` or `receipt_number_account`. No new distractor kind.
 
+**Mixed records** (`python -m src.sl_gen.mixed`, folder `splits/sri_lankan_mixed/`): put together from records of one split,
+tag `mixed`. They can hold PII spans and distractors in the same text, so they never have the `hard_negative` tag. `ext.mix` is
+`lookalike_in_pii`, `pii_added`, `pii_short`, `pii_with_lookalike`, `long_without_pii` or `plain`; `ext.mixed_from` lists the
+source record ids; `ext.wording` names the look-alike clause; `ext.place` says where text was added to a PII record.
+
 ## 13. Changelog
 
 | Version | Date | Change |

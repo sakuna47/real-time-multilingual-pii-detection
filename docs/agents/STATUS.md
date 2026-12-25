@@ -1,4 +1,4 @@
-# Status (last updated 2026-12-15)
+# Status (last updated 2026-12-25)
 
 Update this file whenever a meaningful step finishes. Numbers below are exact unless marked "estimate".
 
@@ -17,7 +17,7 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 8 | Stage 1 (~1,000 records, local) + human review | done |
 | 9 | Stage 2 on Colab (Nemotron + WildChat + Aya), merged locally | **done** — Sri Lankan dataset complete (see "Dataset assessment") |
 | 10 | Phase 2: AI4Privacy → v1 migration and translation through the same engine | not started |
-| 11 | Detector training (XLM-R stages A and B, GLiNER), learning curve | XLM-R code and notebook ready, not trained; GLiNER not started |
+| 11 | Detector training (XLM-R stages A and B, GLiNER), learning curve | XLM-R stages A and B **trained** (validate micro F1 0.950); experiments, test score and GLiNER not started |
 | 11a | L1 regex engine (`src/detect`, engine 2.0) | **done**, rebuilt after review, versions 1.0 and 2.0 both reported; cue words need native review |
 | 12 | Label set v2 (BANK_ACCOUNT, CREDIT_CARD, VEHICLE_NUMBER): code, tests, re-import, DeepSeek run, checks, splits | **done**; 1,974 v2 records **not human-reviewed yet** (sheet `data/review/v2_types.html`) |
 
@@ -161,7 +161,71 @@ Reports: `data/results/l1_regex_{v1,v2}_{train,validate,test,multiner}.json`. Ex
   Copies remain in the raw source downloads and in old `data/backup_*` folders, and in
   `data/export/pii_project_upload.zip` (the November Drive upload pack); never in git.
 
+## More look-alike wordings for train, 2026-12-15 (done)
+
+- Train had **one** sentence per look-alike number kind and variety (42 in total), so XLM-R could learn the sentence
+  instead of the context. `resources/sl/negative_wordings.csv` adds 5 per slot (210, agent-written).
+- **Review (user's CSVs):** 209 marked good, 0 fixed, 0 removed, 1 without an answer (`receipt_number_account:1:si-en`,
+  not used). The two files were saved about 3 minutes apart, so treat this as a light check.
+- `negatives --rewrite-train`: 1,981 of the train hard negatives got a new sentence, same base text and number; the rest
+  keep the original (hash choice) or are human-reviewed. 4 then failed the code-mixing check and dropped out.
+  Train now has 5-6 wordings in each of the 42 slots.
+- **Splits: 11,314 / 2,304 / 2,934.** Validate and test are byte-identical to before. No PII record changed. Gates met.
+- `data/export/ner_training.zip` rebuilt (18:20, 17.0 MB): **use this one for Colab**.
+- L1 engine 2.0 train scores in `data/results` are from the old train wordings.
+- Fixed: re-running `src.validate.checks` forgot the `changed_after_review` tag.
+- Backup before the change: `data/backup_pre_wordings_20261215/` (also holds the old zip, for a before/after comparison).
+
+## XLM-R first result, 2026-12-25 (validate only; test NOT scored)
+
+`xlmr_b` (stage A English, then stage B Sri Lankan), trained by the user on a Colab T4. Model and `training.json` are on
+Drive (`PII_Project/models/xlmr_b`) and on the PC (`data/models/xlmr_b`). Scores: `data/results/ner/xlmr_b_validate.json` (taken from the
+downloaded notebook's output). Exact span + type, 2,304 validate records.
+
+- **Micro P .931 / R .969 / F1 .950**, macro F1 .959. Weakest: LOCATION F1 .863, PERSON .919 (225 false positives),
+  ADDRESS .933, IP .937. By variety F1: ta-en .973, si-en .961, ta .953, si .940, si-rom .940, ta-rom .932.
+- **Look-alike numbers flagged: 2 of 609 (0.3%)**, against 165 of 609 (27.1%) for L1 2.0. NIC F1 .995 (L1 .887), PHONE
+  .991 (L1 .915). L1 is as good or slightly better on EMAIL (.999 vs .995) and IP (.953 vs .937).
+- Latency: median 13 ms, p95 16.7 ms on the T4 GPU.
+- **Do not quote the 0.3%: the model uses a shortcut** (checked 2026-12-25 with `src/ner/shortcut.py`, validate text only).
+  In train and validate every record without PII is a look-alike record, and no PII record holds a look-alike. The same
+  look-alike clause was flagged by XLM-R:
+
+  | Where the clause stands | Flagged |
+  |---|---|
+  | its own prompt (the validate score) | 2/609 (0.3%) |
+  | its own prompt, on a new line | 0/105 |
+  | after several prompts without PII (long text) | 12/105 (11%) |
+  | after a PII record, same line | 38/105 (36%) |
+  | after a PII record, new line | **81/210 (39%)**; L1 on the same texts: 46/210 (22%) |
+
+  Worst kinds: tracking 29/30, receipt 23/30, invoice 21/30. The other way round, a real value in a look-alike style text
+  is found exactly in 186/210 (89%): PHONE 58/62, NIC 74/81, BANK_ACCOUNT 54/67. Validate cannot show this problem, and
+  neither can the present test split. Results: `data/results/ner/shortcut_*.json`.
+- **0771234567** is tagged '07' only, because all 93 numbers with 1234567 in Sri Lankan train are unlabelled (case and policy
+  numbers). Other phones in the same sentence are found in full. L1 finds it; avoid it in demos of XLM-R alone.
+- CPU latency on the PC (4 threads, not quantised): median 133 ms, p95 202 ms (60 validate prompts, median 434 characters).
+- Checked: model file complete; trained on the new zip (11,314 records, commit f4d66f0, best epoch 5 of 5). Stage A: F1 .957 on
+  its own English validate set.
+- The best epoch was chosen on validate, so these scores are slightly optimistic.
+
+## Mixed records against the shortcut, 2026-12-25 (data ready, model NOT retrained yet)
+
+`src/sl_gen/mixed.py` -> `data/splits/sri_lankan_mixed/`. No LLM, no new Sinhala/Tamil sentences; `splits/sri_lankan` is unchanged.
+- Train 11,314 + 6,400 mixed = 17,714; validate_mixed 1,200; test_mixed 1,200 (not scored). `validate.jsonl` there (3,504) is
+  for choosing the best epoch only. No source or group is shared between splits.
+- Train makeup: PII 10,744; PII + look-alike 3,600; look-alike only 2,870; neither 500.
+- "Before" on validate_mixed: L1 2.0 flags 172/740 look-alikes (23%, all records); `xlmr_b` 61/242 (25%, a random 400 of the
+  1,200 records; micro F1 .908). The notebook scores `xlmr_b` on all 1,200.
+- `data/export/ner_training.zip` rebuilt (26.2 MB). The zip that trained `xlmr_b` is `data/backup_pre_wordings_20261215/ner_training_before_mixed.zip`.
+- To disclose: mixed records are assembled automatically, not reviewed, and a source text can appear in up to three of them, so
+  the 1,200 are not fully independent. Validate_mixed and test_mixed use the same held-out wordings as validate and test.
+
 ## Immediate next steps (in order)
+
+Next (2026-12-25): the user uploads the new zip and runs notebook 04 on Colab (needs the code pushed to GitHub first), then
+compare `xlmr_b` with `xlmr_b2` on validate and validate_mixed. After that the span merger (**not started**: its thresholds
+depend on the new model). In parallel: review and freeze the test split, now including `test_mixed`. The lines below are older.
 
 Next (2026-12-15): XLM-R code is ready (`src/ner`, notebook 04), **not trained yet**: run the notebook on a Colab GPU.
 Also: native review of `src/detect/cues.py`; review and freeze the test split.

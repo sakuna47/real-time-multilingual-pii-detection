@@ -83,6 +83,7 @@ def score(records: list[dict], predictions: list[list[dict]]) -> dict:
     tp, fp, fn, part = Counter(), Counter(), Counter(), Counter()
     by_var: dict[str, Counter] = defaultdict(Counter)
     kind, kind_hit = Counter(), Counter()
+    mix: dict[str, Counter] = defaultdict(Counter)
     for r, spans in zip(records, predictions):
         gold = set(gold_spans(r))
         pred = {(s["start"], s["end"], s["label"]) for s in spans}
@@ -98,18 +99,31 @@ def score(records: list[dict], predictions: list[list[dict]]) -> dict:
             kind[k] += 1
             # only a detection on the look-alike number counts here; names in the sentence are scored above
             kind_hit[k] += any(d["start"] < e and s < d["end"] for d in r["distractors"] for s, e, _ in pred)
+        elif name := (r.get("ext") or {}).get("mix"):       # src/sl_gen/mixed.py: PII and look-alikes together
+            hits = [any(d["start"] < e and s < d["end"] for s, e, _ in pred) for d in r["distractors"]]
+            mix[name].update(records=1, tp=len(pred & gold), fp=len(pred - gold), fn=len(gold - pred),
+                             lookalikes=len(hits), flagged=sum(hits))
+            if hits:
+                mix[f"kind:{r['ext']['distractor_kind']}"].update(lookalikes=len(hits), flagged=sum(hits))
     by_type = {k: {**prf(tp[k], fp[k], fn[k]),
                    "overlap_recall": round((tp[k] + part[k]) / (tp[k] + fn[k]), 4) if tp[k] + fn[k] else 0.0}
                for k in XLMR_LABELS if tp[k] + fp[k] + fn[k]}
     with_gold = [k for k in by_type if tp[k] + fn[k]]
     n = sum(kind.values())
+    looks, flagged = (sum(c[x] for m, c in mix.items() if not m.startswith("kind:")) for x in ("lookalikes", "flagged"))
+    mixed = {"mixed": {
+        "lookalikes": looks, "flagged": flagged, "false_positive_rate": round(flagged / looks, 4) if looks else None,
+        "by_kind": {m[5:]: f"{c['flagged']}/{c['lookalikes']}" for m, c in sorted(mix.items()) if m.startswith("kind:")},
+        "by_mix": {m: {"records": c["records"], "lookalikes_flagged": f"{c['flagged']}/{c['lookalikes']}",
+                       **prf(c["tp"], c["fp"], c["fn"])} for m, c in sorted(mix.items()) if not m.startswith("kind:")}}}
     return {"records": len(records), "micro": prf(sum(tp.values()), sum(fp.values()), sum(fn.values())),
             "macro_f1": round(sum(by_type[k]["f1"] for k in with_gold) / len(with_gold), 4) if with_gold else None,
             "by_type": by_type,
             "by_variety": {v: prf(c["tp"], c["fp"], c["fn"]) for v, c in sorted(by_var.items())},
             "hard_negatives": {"records": n, "with_detection": sum(kind_hit.values()),
                                "false_positive_rate": round(sum(kind_hit.values()) / n, 4) if n else None,
-                               "by_kind": {k: f"{kind_hit[k]}/{v}" for k, v in sorted(kind.items())}}}
+                               "by_kind": {k: f"{kind_hit[k]}/{v}" for k, v in sorted(kind.items())}},
+            **(mixed if mix else {})}
 
 
 def latency(tagger: Tagger, texts: list[str]) -> dict:

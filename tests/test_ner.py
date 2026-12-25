@@ -139,6 +139,16 @@ def test_score_counts():
     assert rep["hard_negatives"]["false_positive_rate"] == 1.0
 
 
+def test_score_counts_lookalikes_beside_pii():
+    r = rec(1, "Kamal 077 ref 0771234567", [(0, 5, "PERSON", None)], ["mixed"], distractors=[{"start": 14, "end": 24}])
+    r["ext"].update(mix="lookalike_in_pii", distractor_kind="tracking_number")
+    person = {"start": 0, "end": 5, "label": "PERSON"}
+    good, bad = (score([r], [p])["mixed"] for p in ([person], [person, {"start": 14, "end": 24, "label": "PHONE"}]))
+    assert (good["flagged"], bad["flagged"], bad["false_positive_rate"]) == (0, 1, 1.0)
+    assert bad["by_kind"] == {"tracking_number": "1/1"} and bad["by_mix"]["lookalike_in_pii"]["fp"] == 1
+    assert "mixed" not in score([rec(2, "Kamal", [])], [[]])
+
+
 def test_training_learns_saves_and_reloads():
     tok = char_tokenizer()
     with tempfile.TemporaryDirectory() as d:

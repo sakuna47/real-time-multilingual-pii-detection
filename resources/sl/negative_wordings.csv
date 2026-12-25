@@ -1,0 +1,211 @@
+id,kind,variety,meaning,text,needs_review
+invoice_number:1:si,invoice_number,si,Please send me a copy of invoice X.,කරුණාකර ඉන්වොයිසි {X} හි පිටපතක් මට එවන්න.,no
+invoice_number:1:ta,invoice_number,ta,Please send me a copy of invoice X.,விலைப்பட்டியல் {X} இன் நகலை எனக்கு அனுப்புங்கள்.,no
+invoice_number:1:si-en,invoice_number,si-en,Please send me a copy of invoice X.,invoice {X} එකේ copy එකක් මට එවන්න.,no
+invoice_number:1:si-rom,invoice_number,si-rom,Please send me a copy of invoice X.,invoice {X} eke copy ekak mata ewanna.,no
+invoice_number:1:ta-en,invoice_number,ta-en,Please send me a copy of invoice X.,invoice {X} copy-ஐ எனக்கு அனுப்புங்க.,no
+invoice_number:1:ta-rom,invoice_number,ta-rom,Please send me a copy of invoice X.,invoice {X} copy enakku anuppunga.,no
+invoice_number:2:si,invoice_number,si,The document numbered X does not open.,{X} අංකය දරන ලේඛනය විවෘත වන්නේ නැත.,no
+invoice_number:2:ta,invoice_number,ta,The document numbered X does not open.,{X} என்ற எண் கொண்ட ஆவணம் திறக்கவில்லை.,no
+invoice_number:2:si-en,invoice_number,si-en,The document numbered X does not open.,{X} කියන document එක open වෙන්නේ නෑ.,no
+invoice_number:2:si-rom,invoice_number,si-rom,The document numbered X does not open.,{X} kiyana document eka open wenne na.,no
+invoice_number:2:ta-en,invoice_number,ta-en,The document numbered X does not open.,{X} என்ற document open ஆகல.,no
+invoice_number:2:ta-rom,invoice_number,ta-rom,The document numbered X does not open.,{X} endra document open aagala.,no
+invoice_number:3:si,invoice_number,si,There is a mistake in quotation number X.,අංක {X} දරන මිල ගණන් පත්‍රිකාවේ වැරදීමක් තිබේ.,no
+invoice_number:3:ta,invoice_number,ta,There is a mistake in quotation number X.,{X} எண் கொண்ட விலை மதிப்பீட்டில் பிழை உள்ளது.,no
+invoice_number:3:si-en,invoice_number,si-en,There is a mistake in quotation number X.,quotation no {X} එකේ mistake එකක් තියෙනවා.,no
+invoice_number:3:si-rom,invoice_number,si-rom,There is a mistake in quotation number X.,quotation no {X} eke mistake ekak thiyenawa.,no
+invoice_number:3:ta-en,invoice_number,ta-en,There is a mistake in quotation number X.,quotation no {X}-ல ஒரு mistake இருக்கு.,no
+invoice_number:3:ta-rom,invoice_number,ta-rom,There is a mistake in quotation number X.,quotation no {X} la oru mistake irukku.,no
+invoice_number:4:si,invoice_number,si,The goods for purchase order X have not come yet.,මිලදී ගැනීමේ ඇණවුම {X} සඳහා භාණ්ඩ තවම ලැබී නැත.,no
+invoice_number:4:ta,invoice_number,ta,The goods for purchase order X have not come yet.,கொள்முதல் ஆணை {X} க்கான பொருட்கள் இன்னும் வரவில்லை.,no
+invoice_number:4:si-en,invoice_number,si-en,The goods for purchase order X have not come yet.,PO number {X} එකට තාම බඩු ආවේ නෑ.,no
+invoice_number:4:si-rom,invoice_number,si-rom,The goods for purchase order X have not come yet.,PO number {X} ekata thama badu awe na.,no
+invoice_number:4:ta-en,invoice_number,ta-en,The goods for purchase order X have not come yet.,PO number {X}-க்கு இன்னும் பொருட்கள் வரல.,no
+invoice_number:4:ta-rom,invoice_number,ta-rom,The goods for purchase order X have not come yet.,PO number {X} ku innum porutkal varala.,no
+invoice_number:5:si,invoice_number,si,Invoice X was cancelled last month.,පසුගිය මාසයේ ඉන්වොයිසි {X} අවලංගු කරන ලදී.,no
+invoice_number:5:ta,invoice_number,ta,Invoice X was cancelled last month.,கடந்த மாதம் விலைப்பட்டியல் {X} ரத்து செய்யப்பட்டது.,no
+invoice_number:5:si-en,invoice_number,si-en,Invoice X was cancelled last month.,ගිය මාසේ invoice {X} එක cancel කළා.,no
+invoice_number:5:si-rom,invoice_number,si-rom,Invoice X was cancelled last month.,giya mase invoice {X} eka cancel kala.,no
+invoice_number:5:ta-en,invoice_number,ta-en,Invoice X was cancelled last month.,போன மாதம் invoice {X} cancel ஆகிவிட்டது.,no
+invoice_number:5:ta-rom,invoice_number,ta-rom,Invoice X was cancelled last month.,pona maatham invoice {X} cancel aagiduchu.,no
+tracking_number:1:si,tracking_number,si,Use X to see where the parcel is.,{X} භාවිත කර පාර්සලය ඇති තැන සොයන්න.,no
+tracking_number:1:ta,tracking_number,ta,Use X to see where the parcel is.,{X} ஐப் பயன்படுத்தி பொதி எங்கே உள்ளது என்று பாருங்கள்.,no
+tracking_number:1:si-en,tracking_number,si-en,Use X to see where the parcel is.,{X} දාලා parcel එක කොහෙද කියලා බලන්න.,no
+tracking_number:1:si-rom,tracking_number,si-rom,Use X to see where the parcel is.,{X} dala parcel eka koheda kiyala balanna.,no
+tracking_number:1:ta-en,tracking_number,ta-en,Use X to see where the parcel is.,{X} போட்டு parcel எங்க இருக்குன்னு பாருங்க.,no
+tracking_number:1:ta-rom,tracking_number,ta-rom,Use X to see where the parcel is.,{X} pottu parcel enga irukkunu paarunga.,no
+tracking_number:2:si,tracking_number,si,Shipment X has not arrived yet.,භාණ්ඩ යැවීම් අංක {X} තවම ලැබී නැත.,no
+tracking_number:2:ta,tracking_number,ta,Shipment X has not arrived yet.,சரக்கு எண் {X} இன்னும் வந்து சேரவில்லை.,no
+tracking_number:2:si-en,tracking_number,si-en,Shipment X has not arrived yet.,shipment {X} එක තාම ආවේ නෑ.,no
+tracking_number:2:si-rom,tracking_number,si-rom,Shipment X has not arrived yet.,shipment {X} eka thama awe na.,no
+tracking_number:2:ta-en,tracking_number,ta-en,Shipment X has not arrived yet.,shipment {X} இன்னும் வரல.,no
+tracking_number:2:ta-rom,tracking_number,ta-rom,Shipment X has not arrived yet.,shipment {X} innum varala.,no
+tracking_number:3:si,tracking_number,si,The delivery slip has X printed on it.,බෙදාහැරීමේ පත්‍රිකාවේ {X} යනුවෙන් මුද්‍රණය කර ඇත.,no
+tracking_number:3:ta,tracking_number,ta,The delivery slip has X printed on it.,விநியோகச் சீட்டில் {X} என்று அச்சிடப்பட்டுள்ளது.,no
+tracking_number:3:si-en,tracking_number,si-en,The delivery slip has X printed on it.,delivery slip එකේ {X} කියලා print වෙලා තියෙනවා.,no
+tracking_number:3:si-rom,tracking_number,si-rom,The delivery slip has X printed on it.,delivery slip eke {X} kiyala print wela thiyenawa.,no
+tracking_number:3:ta-en,tracking_number,ta-en,The delivery slip has X printed on it.,delivery slip-ல {X}-னு print ஆகி இருக்கு.,no
+tracking_number:3:ta-rom,tracking_number,ta-rom,The delivery slip has X printed on it.,delivery slip la {X} nu print aagi irukku.,no
+tracking_number:4:si,tracking_number,si,The registered post number is X.,ලියාපදිංචි තැපෑලේ අංකය {X} වේ.,no
+tracking_number:4:ta,tracking_number,ta,The registered post number is X.,பதிவுத் தபால் எண் {X} ஆகும்.,no
+tracking_number:4:si-en,tracking_number,si-en,The registered post number is X.,registered post එකේ number එක {X}.,no
+tracking_number:4:si-rom,tracking_number,si-rom,The registered post number is X.,registered post eke number eka {X}.,no
+tracking_number:4:ta-en,tracking_number,ta-en,The registered post number is X.,registered post-ஓட number {X}.,no
+tracking_number:4:ta-rom,tracking_number,ta-rom,The registered post number is X.,registered post oda number {X}.,no
+tracking_number:5:si,tracking_number,si,"X is a tracking code, not a phone number.","{X} යනු ට්‍රැකින් කේතයකි, දුරකථන අංකයක් නොවේ.",no
+tracking_number:5:ta,tracking_number,ta,"X is a tracking code, not a phone number.","{X} என்பது கண்காணிப்புக் குறியீடு, தொலைபேசி எண் அல்ல.",no
+tracking_number:5:si-en,tracking_number,si-en,"X is a tracking code, not a phone number.","{X} කියන්නේ tracking code එකක්, phone number එකක් නෙවෙයි.",no
+tracking_number:5:si-rom,tracking_number,si-rom,"X is a tracking code, not a phone number.","{X} kiyanne tracking code ekak, phone number ekak newei.",no
+tracking_number:5:ta-en,tracking_number,ta-en,"X is a tracking code, not a phone number.","{X} ஒரு tracking code, phone number இல்லை.",no
+tracking_number:5:ta-rom,tracking_number,ta-rom,"X is a tracking code, not a phone number.","{X} oru tracking code, phone number illa.",no
+date_number:1:si,date_number,si,The file was saved with the name X.,ගොනුව {X} නමින් සුරකින ලදී.,no
+date_number:1:ta,date_number,ta,The file was saved with the name X.,கோப்பு {X} என்ற பெயரில் சேமிக்கப்பட்டது.,no
+date_number:1:si-en,date_number,si-en,The file was saved with the name X.,file එක {X} නමින් save කළා.,no
+date_number:1:si-rom,date_number,si-rom,The file was saved with the name X.,file eka {X} namin save kala.,no
+date_number:1:ta-en,date_number,ta-en,The file was saved with the name X.,file-ஐ {X}-னு save பண்ணினேன்.,no
+date_number:1:ta-rom,date_number,ta-rom,The file was saved with the name X.,file ah {X} nu save pannen.,no
+date_number:2:si,date_number,si,The last update was on X.,අවසන් යාවත්කාලීනය සිදු වූයේ {X} දිනයේය.,no
+date_number:2:ta,date_number,ta,The last update was on X.,கடைசிப் புதுப்பிப்பு {X} இல் நடந்தது.,no
+date_number:2:si-en,date_number,si-en,The last update was on X.,last update එක වුණේ {X} දවසේ.,no
+date_number:2:si-rom,date_number,si-rom,The last update was on X.,last update eka une {X} dawase.,no
+date_number:2:ta-en,date_number,ta-en,The last update was on X.,last update {X}-ல நடந்தது.,no
+date_number:2:ta-rom,date_number,ta-rom,The last update was on X.,last update {X} la nadandhadhu.,no
+date_number:3:si,date_number,si,Show the records of X.,{X} දිනයේ වාර්තා පෙන්වන්න.,no
+date_number:3:ta,date_number,ta,Show the records of X.,{X} திகதியின் பதிவுகளைக் காட்டுங்கள்.,no
+date_number:3:si-en,date_number,si-en,Show the records of X.,{X} දවසේ records පෙන්නන්න.,no
+date_number:3:si-rom,date_number,si-rom,Show the records of X.,{X} dawase records pennanna.,no
+date_number:3:ta-en,date_number,ta-en,Show the records of X.,{X} திகதி records காட்டுங்க.,no
+date_number:3:ta-rom,date_number,ta-rom,Show the records of X.,{X} thigathi records kaattunga.,no
+date_number:4:si,date_number,si,This offer ends on X.,මෙම දීමනාව {X} දිනෙන් අවසන් වේ.,no
+date_number:4:ta,date_number,ta,This offer ends on X.,இந்தச் சலுகை {X} உடன் முடிகிறது.,no
+date_number:4:si-en,date_number,si-en,This offer ends on X.,offer එක {X} වලින් ඉවරයි.,no
+date_number:4:si-rom,date_number,si-rom,This offer ends on X.,offer eka {X} walin iwarai.,no
+date_number:4:ta-en,date_number,ta-en,This offer ends on X.,offer {X}-ஓட முடியுது.,no
+date_number:4:ta-rom,date_number,ta-rom,This offer ends on X.,offer {X} oda mudiyudhu.,no
+date_number:5:si,date_number,si,The version released on X is better.,{X} දින නිකුත් කළ අනුවාදය වඩා හොඳයි.,no
+date_number:5:ta,date_number,ta,The version released on X is better.,{X} இல் வெளியான பதிப்பு சிறந்தது.,no
+date_number:5:si-en,date_number,si-en,The version released on X is better.,{X} release කරපු version එක හොඳයි.,no
+date_number:5:si-rom,date_number,si-rom,The version released on X is better.,{X} release karapu version eka hondai.,no
+date_number:5:ta-en,date_number,ta-en,The version released on X is better.,{X} release ஆன version நல்லா இருக்கு.,no
+date_number:5:ta-rom,date_number,ta-rom,The version released on X is better.,{X} release aana version nalla irukku.,no
+product_code:1:si,product_code,si,Is X available in the shop?,{X} වෙළඳසැලේ තිබේද?,no
+product_code:1:ta,product_code,ta,Is X available in the shop?,{X} கடையில் கிடைக்குமா?,no
+product_code:1:si-en,product_code,si-en,Is X available in the shop?,{X} shop එකේ තියෙනවද?,no
+product_code:1:si-rom,product_code,si-rom,Is X available in the shop?,{X} shop eke thiyenawada?,no
+product_code:1:ta-en,product_code,ta-en,Is X available in the shop?,{X} shop-ல இருக்கா?,no
+product_code:1:ta-rom,product_code,ta-rom,Is X available in the shop?,{X} shop la irukka?,no
+product_code:2:si,product_code,si,What is the price of model X?,{X} මාදිලියේ මිල කීයද?,no
+product_code:2:ta,product_code,ta,What is the price of model X?,{X} மாதிரியின் விலை என்ன?,no
+product_code:2:si-en,product_code,si-en,What is the price of model X?,{X} model එකේ price එක කීයද?,no
+product_code:2:si-rom,product_code,si-rom,What is the price of model X?,{X} model eke price eka keeyada?,no
+product_code:2:ta-en,product_code,ta-en,What is the price of model X?,{X} model-ஓட price என்ன?,no
+product_code:2:ta-rom,product_code,ta-rom,What is the price of model X?,{X} model oda price enna?,no
+product_code:3:si,product_code,si,I want a bigger size instead of X.,{X} වෙනුවට ලොකු ප්‍රමාණයක් අවශ්‍යයි.,no
+product_code:3:ta,product_code,ta,I want a bigger size instead of X.,{X} க்குப் பதிலாக பெரிய அளவு வேண்டும்.,no
+product_code:3:si-en,product_code,si-en,I want a bigger size instead of X.,{X} වෙනුවට ලොකු size එකක් ඕනේ.,no
+product_code:3:si-rom,product_code,si-rom,I want a bigger size instead of X.,{X} wenuwata loku size ekak one.,no
+product_code:3:ta-en,product_code,ta-en,I want a bigger size instead of X.,{X}-க்கு பதிலா பெரிய size வேணும்.,no
+product_code:3:ta-rom,product_code,ta-rom,I want a bigger size instead of X.,{X} ku badhila periya size venum.,no
+product_code:4:si,product_code,si,The label on the box says X.,පෙට්ටියේ ලේබලයේ {X} යනුවෙන් ඇත.,no
+product_code:4:ta,product_code,ta,The label on the box says X.,பெட்டியின் லேபிளில் {X} என்று உள்ளது.,no
+product_code:4:si-en,product_code,si-en,The label on the box says X.,box එකේ label එකේ තියෙන්නේ {X}.,no
+product_code:4:si-rom,product_code,si-rom,The label on the box says X.,box eke label eke thiyenne {X}.,no
+product_code:4:ta-en,product_code,ta-en,The label on the box says X.,box label-ல {X}-னு இருக்கு.,no
+product_code:4:ta-rom,product_code,ta-rom,The label on the box says X.,box label la {X} nu irukku.,no
+product_code:5:si,product_code,si,Add two of X to the cart.,{X} දෙකක් කරත්තයට එක් කරන්න.,no
+product_code:5:ta,product_code,ta,Add two of X to the cart.,{X} இரண்டை கூடையில் சேர்க்கவும்.,no
+product_code:5:si-en,product_code,si-en,Add two of X to the cart.,{X} දෙකක් cart එකට add කරන්න.,no
+product_code:5:si-rom,product_code,si-rom,Add two of X to the cart.,{X} dekak cart ekata add karanna.,no
+product_code:5:ta-en,product_code,ta-en,Add two of X to the cart.,{X} ரெண்டு cart-ல add பண்ணுங்க.,no
+product_code:5:ta-rom,product_code,ta-rom,Add two of X to the cart.,{X} rendu cart la add pannunga.,no
+order_number_card:1:si,order_number_card,si,When will order X come?,ඇණවුම {X} ලැබෙන්නේ කවදාද?,no
+order_number_card:1:ta,order_number_card,ta,When will order X come?,ஆர்டர் {X} எப்போது வரும்?,no
+order_number_card:1:si-en,order_number_card,si-en,When will order X come?,order {X} එක එන්නේ කවදාද?,no
+order_number_card:1:si-rom,order_number_card,si-rom,When will order X come?,order {X} eka enne kawadada?,no
+order_number_card:1:ta-en,order_number_card,ta-en,When will order X come?,order {X} எப்போ வரும்?,no
+order_number_card:1:ta-rom,order_number_card,ta-rom,When will order X come?,order {X} eppo varum?,no
+order_number_card:2:si,order_number_card,si,I want to cancel my order X.,මගේ {X} ඇණවුම අවලංගු කිරීමට අවශ්‍යයි.,no
+order_number_card:2:ta,order_number_card,ta,I want to cancel my order X.,எனது {X} ஆர்டரை ரத்து செய்ய வேண்டும்.,no
+order_number_card:2:si-en,order_number_card,si-en,I want to cancel my order X.,මගේ order {X} එක cancel කරන්න ඕනේ.,no
+order_number_card:2:si-rom,order_number_card,si-rom,I want to cancel my order X.,mage order {X} eka cancel karanna one.,no
+order_number_card:2:ta-en,order_number_card,ta-en,I want to cancel my order X.,என்னோட order {X}-ஐ cancel பண்ணணும்.,no
+order_number_card:2:ta-rom,order_number_card,ta-rom,I want to cancel my order X.,ennoda order {X} cancel pannanum.,no
+order_number_card:3:si,order_number_card,si,The booking confirmation number is X.,වෙන්කිරීම තහවුරු කිරීමේ අංකය {X} වේ.,no
+order_number_card:3:ta,order_number_card,ta,The booking confirmation number is X.,முன்பதிவு உறுதிப்படுத்தல் எண் {X} ஆகும்.,no
+order_number_card:3:si-en,order_number_card,si-en,The booking confirmation number is X.,booking confirmation එක {X} කියලා ආවා.,no
+order_number_card:3:si-rom,order_number_card,si-rom,The booking confirmation number is X.,booking confirmation eka {X} kiyala awa.,no
+order_number_card:3:ta-en,order_number_card,ta-en,The booking confirmation number is X.,booking confirmation {X}-னு வந்தது.,no
+order_number_card:3:ta-rom,order_number_card,ta-rom,The booking confirmation number is X.,booking confirmation {X} nu vandhadhu.,no
+order_number_card:4:si,order_number_card,si,The number on the gift voucher is X.,තෑගි වවුචරයේ අංකය {X} වේ.,no
+order_number_card:4:ta,order_number_card,ta,The number on the gift voucher is X.,பரிசு வவுச்சரில் உள்ள எண் {X} ஆகும்.,no
+order_number_card:4:si-en,order_number_card,si-en,The number on the gift voucher is X.,gift voucher එකේ තියෙන number එක {X}.,no
+order_number_card:4:si-rom,order_number_card,si-rom,The number on the gift voucher is X.,gift voucher eke thiyena number eka {X}.,no
+order_number_card:4:ta-en,order_number_card,ta-en,The number on the gift voucher is X.,gift voucher-ல இருக்கிற number {X}.,no
+order_number_card:4:ta-rom,order_number_card,ta-rom,The number on the gift voucher is X.,gift voucher la irukkira number {X}.,no
+order_number_card:5:si,order_number_card,si,"X is an order number, not a card number.","{X} යනු ඇණවුම් අංකයකි, කාඩ්පත් අංකයක් නොවේ.",no
+order_number_card:5:ta,order_number_card,ta,"X is an order number, not a card number.","{X} என்பது ஆர்டர் எண், அட்டை எண் அல்ல.",no
+order_number_card:5:si-en,order_number_card,si-en,"X is an order number, not a card number.","{X} කියන්නේ order number එකක්, card number එකක් නෙවෙයි.",no
+order_number_card:5:si-rom,order_number_card,si-rom,"X is an order number, not a card number.","{X} kiyanne order number ekak, card number ekak newei.",no
+order_number_card:5:ta-en,order_number_card,ta-en,"X is an order number, not a card number.","{X} ஒரு order number, card number இல்லை.",no
+order_number_card:5:ta-rom,order_number_card,ta-rom,"X is an order number, not a card number.","{X} oru order number, card number illa.",no
+batch_code_plate:1:si,batch_code_plate,si,Products of batch X were recalled.,{X} කාණ්ඩයේ නිෂ්පාදන ආපසු කැඳවා ඇත.,no
+batch_code_plate:1:ta,batch_code_plate,ta,Products of batch X were recalled.,{X} தொகுதி தயாரிப்புகள் திரும்பப் பெறப்பட்டுள்ளன.,no
+batch_code_plate:1:si-en,batch_code_plate,si-en,Products of batch X were recalled.,{X} batch එකේ products recall කරලා.,no
+batch_code_plate:1:si-rom,batch_code_plate,si-rom,Products of batch X were recalled.,{X} batch eke products recall karala.,no
+batch_code_plate:1:ta-en,batch_code_plate,ta-en,Products of batch X were recalled.,{X} batch products-ஐ recall பண்ணிட்டாங்க.,no
+batch_code_plate:1:ta-rom,batch_code_plate,ta-rom,Products of batch X were recalled.,{X} batch products recall pannittanga.,no
+batch_code_plate:2:si,batch_code_plate,si,When does batch X expire?,{X} කාණ්ඩය කල් ඉකුත් වන්නේ කවදාද?,no
+batch_code_plate:2:ta,batch_code_plate,ta,When does batch X expire?,{X} தொகுதி எப்போது காலாவதியாகும்?,no
+batch_code_plate:2:si-en,batch_code_plate,si-en,When does batch X expire?,{X} batch එක expire වෙන්නේ කවදාද?,no
+batch_code_plate:2:si-rom,batch_code_plate,si-rom,When does batch X expire?,{X} batch eka expire wenne kawadada?,no
+batch_code_plate:2:ta-en,batch_code_plate,ta-en,When does batch X expire?,{X} batch எப்போ expire ஆகும்?,no
+batch_code_plate:2:ta-rom,batch_code_plate,ta-rom,When does batch X expire?,{X} batch eppo expire aagum?,no
+batch_code_plate:3:si,batch_code_plate,si,The carton is marked X.,පෙට්ටියේ {X} ලෙස සලකුණු කර ඇත.,no
+batch_code_plate:3:ta,batch_code_plate,ta,The carton is marked X.,அட்டைப்பெட்டியில் {X} என்று எழுதப்பட்டுள்ளது.,no
+batch_code_plate:3:si-en,batch_code_plate,si-en,The carton is marked X.,carton එකේ {X} කියලා mark කරලා තියෙනවා.,no
+batch_code_plate:3:si-rom,batch_code_plate,si-rom,The carton is marked X.,carton eke {X} kiyala mark karala thiyenawa.,no
+batch_code_plate:3:ta-en,batch_code_plate,ta-en,The carton is marked X.,carton-ல {X}-னு mark பண்ணி இருக்கு.,no
+batch_code_plate:3:ta-rom,batch_code_plate,ta-rom,The carton is marked X.,carton la {X} nu mark panni irukku.,no
+batch_code_plate:4:si,batch_code_plate,si,Put the X goods on the second shelf.,{X} භාණ්ඩ දෙවන රාක්කයේ තබන්න.,no
+batch_code_plate:4:ta,batch_code_plate,ta,Put the X goods on the second shelf.,{X} பொருட்களை இரண்டாவது அலமாரியில் வைக்கவும்.,no
+batch_code_plate:4:si-en,batch_code_plate,si-en,Put the X goods on the second shelf.,{X} බඩු second shelf එකේ තියන්න.,no
+batch_code_plate:4:si-rom,batch_code_plate,si-rom,Put the X goods on the second shelf.,{X} badu second shelf eke thiyanna.,no
+batch_code_plate:4:ta-en,batch_code_plate,ta-en,Put the X goods on the second shelf.,{X} பொருட்களை second shelf-ல வையுங்க.,no
+batch_code_plate:4:ta-rom,batch_code_plate,ta-rom,Put the X goods on the second shelf.,{X} porutkalai second shelf la vaiyunga.,no
+batch_code_plate:5:si,batch_code_plate,si,The quality of lot X is not good.,{X} තොගයේ ගුණාත්මකභාවය හොඳ නැත.,no
+batch_code_plate:5:ta,batch_code_plate,ta,The quality of lot X is not good.,{X} தொகுதியின் தரம் நன்றாக இல்லை.,no
+batch_code_plate:5:si-en,batch_code_plate,si-en,The quality of lot X is not good.,{X} lot එකේ quality එක හොඳ නෑ.,no
+batch_code_plate:5:si-rom,batch_code_plate,si-rom,The quality of lot X is not good.,{X} lot eke quality eka honda na.,no
+batch_code_plate:5:ta-en,batch_code_plate,ta-en,The quality of lot X is not good.,{X} lot-ஓட quality நல்லா இல்லை.,no
+batch_code_plate:5:ta-rom,batch_code_plate,ta-rom,The quality of lot X is not good.,{X} lot oda quality nalla illa.,no
+receipt_number_account:1:si,receipt_number_account,si,I lost receipt X.,{X} රිසිට්පත මගෙන් නැති විය.,no
+receipt_number_account:1:ta,receipt_number_account,ta,I lost receipt X.,{X} ரசீதைத் தொலைத்துவிட்டேன்.,no
+receipt_number_account:1:si-en,receipt_number_account,si-en,I lost receipt X.,{X} receipt එක නැති වුණා.,yes
+receipt_number_account:1:si-rom,receipt_number_account,si-rom,I lost receipt X.,{X} receipt eka nathi una.,no
+receipt_number_account:1:ta-en,receipt_number_account,ta-en,I lost receipt X.,{X} receipt தொலைந்து போச்சு.,no
+receipt_number_account:1:ta-rom,receipt_number_account,ta-rom,I lost receipt X.,{X} receipt tholanju pochu.,no
+receipt_number_account:2:si,receipt_number_account,si,The complaint ticket number is X.,පැමිණිල්ලේ අංකය {X} වේ.,no
+receipt_number_account:2:ta,receipt_number_account,ta,The complaint ticket number is X.,புகார் எண் {X} ஆகும்.,no
+receipt_number_account:2:si-en,receipt_number_account,si-en,The complaint ticket number is X.,complaint එකේ ticket number එක {X}.,no
+receipt_number_account:2:si-rom,receipt_number_account,si-rom,The complaint ticket number is X.,complaint eke ticket number eka {X}.,no
+receipt_number_account:2:ta-en,receipt_number_account,ta-en,The complaint ticket number is X.,complaint-ஓட ticket number {X}.,no
+receipt_number_account:2:ta-rom,receipt_number_account,ta-rom,The complaint ticket number is X.,complaint oda ticket number {X}.,no
+receipt_number_account:3:si,receipt_number_account,si,Can I get a refund for receipt X?,රිසිට්පත {X} සඳහා මුදල් ආපසු ලබාගත හැකිද?,no
+receipt_number_account:3:ta,receipt_number_account,ta,Can I get a refund for receipt X?,ரசீது {X} க்கு பணத்தைத் திரும்பப் பெற முடியுமா?,no
+receipt_number_account:3:si-en,receipt_number_account,si-en,Can I get a refund for receipt X?,receipt {X} එකට refund එකක් ගන්න පුළුවන්ද?,no
+receipt_number_account:3:si-rom,receipt_number_account,si-rom,Can I get a refund for receipt X?,receipt {X} ekata refund ekak ganna puluwanda?,no
+receipt_number_account:3:ta-en,receipt_number_account,ta-en,Can I get a refund for receipt X?,receipt {X}-க்கு refund கிடைக்குமா?,no
+receipt_number_account:3:ta-rom,receipt_number_account,ta-rom,Can I get a refund for receipt X?,receipt {X} ku refund kidaikkuma?,no
+receipt_number_account:4:si,receipt_number_account,si,The number at the bottom of the shop slip is X.,කඩයේ තුණ්ඩුවේ පහළින් ඇති අංකය {X} වේ.,no
+receipt_number_account:4:ta,receipt_number_account,ta,The number at the bottom of the shop slip is X.,கடைச் சீட்டின் கீழே உள்ள எண் {X} ஆகும்.,no
+receipt_number_account:4:si-en,receipt_number_account,si-en,The number at the bottom of the shop slip is X.,කඩේ slip එකේ යටම තියෙන number එක {X}.,no
+receipt_number_account:4:si-rom,receipt_number_account,si-rom,The number at the bottom of the shop slip is X.,kade slip eke yatama thiyena number eka {X}.,no
+receipt_number_account:4:ta-en,receipt_number_account,ta-en,The number at the bottom of the shop slip is X.,கடை slip-ல கீழ இருக்கிற number {X}.,no
+receipt_number_account:4:ta-rom,receipt_number_account,ta-rom,The number at the bottom of the shop slip is X.,kadai slip la keezha irukkira number {X}.,no
+receipt_number_account:5:si,receipt_number_account,si,"X is a receipt number, not an account number.","{X} යනු රිසිට්පත් අංකයකි, ගිණුම් අංකයක් නොවේ.",no
+receipt_number_account:5:ta,receipt_number_account,ta,"X is a receipt number, not an account number.","{X} என்பது ரசீது எண், கணக்கு எண் அல்ல.",no
+receipt_number_account:5:si-en,receipt_number_account,si-en,"X is a receipt number, not an account number.","{X} කියන්නේ receipt number එකක්, account number එකක් නෙවෙයි.",no
+receipt_number_account:5:si-rom,receipt_number_account,si-rom,"X is a receipt number, not an account number.","{X} kiyanne receipt number ekak, account number ekak newei.",no
+receipt_number_account:5:ta-en,receipt_number_account,ta-en,"X is a receipt number, not an account number.","{X} ஒரு receipt number, account number இல்லை.",no
+receipt_number_account:5:ta-rom,receipt_number_account,ta-rom,"X is a receipt number, not an account number.","{X} oru receipt number, account number illa.",no

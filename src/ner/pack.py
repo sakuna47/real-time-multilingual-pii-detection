@@ -17,6 +17,8 @@ from ..common.paths import data_root
 from ..common.runinfo import git_commit, utc_now
 
 FILES = ["sri_lankan/train.jsonl", "sri_lankan/dev.jsonl", "sri_lankan/test.jsonl", "sri_lankan/manifest.json",
+         "sri_lankan_mixed/train.jsonl", "sri_lankan_mixed/validate.jsonl", "sri_lankan_mixed/validate_mixed.jsonl",
+         "sri_lankan_mixed/test_mixed.jsonl", "sri_lankan_mixed/manifest.json",
          "english_pii/train.jsonl", "english_pii/validate.jsonl", "english_pii/manifest.json", "multiner/test.jsonl"]
 
 

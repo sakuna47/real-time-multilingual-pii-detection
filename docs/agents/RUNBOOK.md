@@ -39,6 +39,14 @@ py -m src.detect.evaluate data/splits/sri_lankan/train.jsonl --errors 10        
 py -m src.detect.evaluate data/splits/sri_lankan/test.jsonl --out data/results/<name>.json   # final score, no --errors
 ```
 
+### Look-alike wordings for train (free)
+
+```bash
+py -m src.sl_gen.wordings --review                      # check the list, write data/review/wordings_review.html
+py -m src.sl_gen.wordings --apply <csv> [<csv>]         # record the reviewer's answers
+py -m src.sl_gen.negatives --rewrite-train --dry-run    # then without --dry-run; next: checks, split, leakage --gate, ner.pack
+```
+
 ### XLM-R (training needs a GPU: use Colab)
 
 ```bash
@@ -46,8 +54,10 @@ py -m pip install torch --index-url https://download.pytorch.org/whl/cpu   # PC 
 py -m pip install -r requirements-train.txt
 py -m src.ner.data data/splits/sri_lankan/train.jsonl --examples 20        # spans lost by tokenising
 py -m src.ner.english                                                      # stage A data
+py -m src.sl_gen.mixed      # after every new split: -> data/splits/sri_lankan_mixed/ (free, 10 s)
 py -m src.ner.pack                                                         # -> data/export/ner_training.zip
 py -m src.ner.train --out data/models/smoke --limit 160 --epochs 2 --batch-size 8 --max-len 256   # code check on CPU
+py -m src.ner.shortcut <model dir> data/splits/sri_lankan/dev.jsonl --test lookalike_in_pii   # also: pii_in_lookalike, controls
 py -m src.ner.predict <model dir> --text "..."
 ```
 

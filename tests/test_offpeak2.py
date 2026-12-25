@@ -152,6 +152,9 @@ def test_checks_drop_verdict_when_text_changed():
     after = json.loads((dst / "x.jsonl").read_text(encoding="utf-8"))
     assert not after["validation"].get("human") and "changed_after_review" in after["tags"]
     assert report_["changed_after_review"] == [rec["id"]]
+    checks.run(src, dst)                                   # a second run must not forget the re-review tag
+    again = json.loads(next(dst.rglob("*.jsonl")).read_text(encoding="utf-8").splitlines()[0])
+    assert "changed_after_review" in again["tags"]
 
 
 def test_load_source_match_filter():

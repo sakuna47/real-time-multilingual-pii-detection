@@ -76,6 +76,8 @@ Token classifier for the 12 `XLMR_LABELS` (BIO, 25 classes) on `FacebookAI/xlm-r
   run; `--fraction` gives nested subsets for the learning curve. Refuses a test file.
 - `predict.py`: `Tagger` (text -> spans with scores), entity-level report, hard-negative rate, latency.
 - `pack.py` + `notebooks/04_xlmr_training.ipynb`: training on a Colab GPU.
+- `src/sl_gen/mixed.py` puts PII and look-alike numbers into the same prompts (`splits/sri_lankan_mixed/`); `shortcut.py` checks
+  whether a model reads the words around a number or only the style of the prompt.
 
 ## LLM layer (`src/llm`)
 
@@ -116,5 +118,5 @@ disk and is copied to Drive every 5 minutes by `src/common/colab.py`).
 
 ## Tests
 
-`tests/test_*.py` (153 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
+`tests/test_*.py` (170 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
 translation engine, validation/splits/negatives, L1 regex engine. Run with the venv Python; pytest is not installed.

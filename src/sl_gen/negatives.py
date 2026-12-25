@@ -29,6 +29,7 @@ the existing negatives folder and skips base texts already used there.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
 import sys
@@ -259,7 +260,47 @@ def rewrite_heldout(dry_run: bool = False, include_reviewed: bool = False) -> di
     return stats
 
 
-def _swap_clause(rec: dict, table: dict) -> dict | None:
+def rewrite_train(dry_run: bool = False) -> dict:
+    """Give existing TRAIN negatives varied wordings in place (no LLM): each record keeps its base text and
+    number, and a stable hash of its id picks the original clause or one of the accepted wordings
+    (resources/sl/negative_wordings.csv). Validate/test and human-reviewed records are left as they are.
+    Safe to re-run (records already changed are skipped)."""
+    from .wordings import accepted
+    extra = accepted()
+    root = data_root() / "generated" / "sri_lankan"
+    stats: dict = {}
+    for folder, table in TABLE_OF_FOLDER.items():
+        reviewed = _reviewed_ids(folder)
+        c = {"rewritten": 0, "kept_original": 0, "already_done": 0, "kept_reviewed": 0, "heldout": 0, "failed": 0}
+        for path in sorted((root / folder).glob("*.jsonl")):
+            out = []
+            for rec in [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]:
+                options = [None, *extra.get((rec["ext"]["distractor_kind"], rec["ext"]["variety"]), [])]
+                pick = options[int(hashlib.sha256(f"wording:{rec['id']}".encode()).hexdigest()[:8], 16) % len(options)]
+                if is_heldout(rec["group"]):
+                    c["heldout"] += 1
+                elif rec["ext"].get("wording"):
+                    c["already_done"] += 1
+                elif rec["id"] in reviewed:
+                    c["kept_reviewed"] += 1
+                elif pick is None:
+                    c["kept_original"] += 1
+                elif (new := _swap_clause(rec, table, pick)) is None:
+                    c["failed"] += 1
+                else:
+                    rec = new
+                    c["rewritten"] += 1
+                out.append(rec)
+            if not dry_run:
+                with open(path, "w", encoding="utf-8", newline="\n") as f:
+                    for rec in out:
+                        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        stats[folder] = c
+    return stats
+
+
+def _swap_clause(rec: dict, table: dict, wording: dict | None = None) -> dict | None:
+    """Replace the training clause by the held-out one, or by `wording` (a row of negative_wordings.csv)."""
     kind, variety = rec["ext"]["distractor_kind"], rec["ext"]["variety"]
     old_pre, old_suf = table[kind][variety].split("{X}")
     d = rec["distractors"][0]
@@ -268,7 +309,7 @@ def _swap_clause(rec: dict, table: dict) -> dict | None:
     cut = d["start"] - len(old_pre)
     if text[cut:d["start"]] != old_pre or text[d["end"]:] != old_suf:
         return None                       # text does not end with the expected training clause
-    pre, suf = HELDOUT[kind][variety].split("{X}")
+    pre, suf = (wording["text"] if wording else HELDOUT[kind][variety]).split("{X}")
     prefix = text[:cut] + pre
     full = unicodedata.normalize("NFC", prefix + value + suf)
     start = len(prefix)
@@ -279,8 +320,12 @@ def _swap_clause(rec: dict, table: dict) -> dict | None:
     scripts = set(detect_scripts(full))
     new["text"] = full
     new["distractors"][0].update({"start": start, "end": start + len(value)})
-    new["origin"]["template_id"] = f"neg:{kind}:{variety}:heldout"
-    new["ext"]["clause_set"] = "heldout"
+    if wording:
+        new["origin"]["template_id"] = f"neg:{kind}:{variety}:w{wording['id'].split(':')[1]}"
+        new["ext"].update(wording=wording["id"], clause_needs_review=False)
+    else:
+        new["origin"]["template_id"] = f"neg:{kind}:{variety}:heldout"
+        new["ext"]["clause_set"] = "heldout"
     new["language"] = v.language_block(has_latin="Latn" in scripts, has_native=v.native_script in scripts)
     return new if not validate_record(new) else None
 
@@ -396,8 +441,12 @@ def main(argv: list[str] | None = None) -> int:
                     help="give existing validate/test negatives the held-out clause wordings (no LLM)")
     ap.add_argument("--include-reviewed", action="store_true",
                     help="--rewrite-heldout: also rewrite human-reviewed records (they go back to review)")
+    ap.add_argument("--rewrite-train", action="store_true",
+                    help="give existing train negatives the accepted wordings of negative_wordings.csv (no LLM)")
     args = ap.parse_args(argv)
-    if args.rewrite_heldout:
+    if args.rewrite_train:
+        print(json.dumps(rewrite_train(dry_run=args.dry_run), indent=2))
+    elif args.rewrite_heldout:
         print(json.dumps(rewrite_heldout(dry_run=args.dry_run, include_reviewed=args.include_reviewed), indent=2))
     elif args.tamil_mix:
         print(json.dumps(run_tamil_mix(args.n, args.seed, dry_run=args.dry_run, model=args.model), indent=2))

@@ -44,6 +44,8 @@ Settled with the user. Each has a reason; do not change one without asking the u
 | 2026-12-15 | **XLM-R trains in two stages**: A = English AI4Privacy (1 epoch), B = Sri Lankan train split (5 epochs, best epoch by validate micro F1). The ablation compares B with and without A, and A alone | Earlier plan; A alone against A+B shows what the Sri Lankan dataset adds |
 | 2026-12-15 | Stage A leaves out the English originals of every Sri Lankan validate/test record, with all parts of the same AI4Privacy document (570 records) | Those records are translations of the originals: training on them would leak test content |
 | 2026-12-15 | The test split is scored only after it is reviewed and frozen; model choices use validate. Validate and test share the held-out hard-negative wordings, so the hard-negative rate on test is not fully independent of epoch selection (state this in the thesis) | Keeps the final score honest |
+| 2026-12-15 | Train hard negatives use **up to 6 wordings per kind and variety** (`resources/sl/negative_wordings.csv`), accepted by the user before use; held-out words are blocked by `wordings.HELDOUT_WORDS` | With one wording a model can memorise the sentence; validate/test wordings must stay unseen |
+| 2026-12-25 | Mixed records (PII and look-alikes together, `src/sl_gen/mixed.py`) are **separate files** beside the splits; stage B trains on train + mixed as `xlmr_b2` | `xlmr_b` learned that a prompt holds either PII or a look-alike: 0.3% look-alikes flagged in their own prompt, 39% after a PII record. Separate files keep older scores comparable. Real values are added in the same places, so "added number = harmless" cannot be the next shortcut |
 
 ## Planned but not built
 
