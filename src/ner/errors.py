@@ -36,12 +36,13 @@ def overlaps(a: tuple, b: tuple) -> bool:
     return a[0] < b[1] and b[0] < a[1]
 
 
-def analyse(records: list[dict], predictions: dict[str, list[dict]], min_score: float = 0.0) -> tuple[dict, list]:
+def analyse(records: list[dict], predictions: dict[str, list[dict]], min_score: float = 0.0,
+            gold_of=gold_spans) -> tuple[dict, list]:
     """(report, mistakes). A mistake is (reason, type, record, start, end, score)."""
     value, word, prompt, perfect = Counter(), Counter(), Counter(), 0
     reasons, missed, mistakes = Counter(), Counter(), []
     for r in records:
-        gold = gold_spans(r)
+        gold = gold_of(r)
         other = [(s["start"], s["end"], s["label"]) for s in r["spans"]]            # also the regex-only types
         found = [(p["start"], p["end"], p["label"], p["score"]) for p in predictions[r["id"]] if p["score"] >= min_score]
         pred = {p[:3] for p in found}

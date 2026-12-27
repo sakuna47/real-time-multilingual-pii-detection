@@ -78,14 +78,14 @@ def pad(rows: list[list[int]], value: int, torch):
     return ids, mask
 
 
-def score(records: list[dict], predictions: list[list[dict]]) -> dict:
-    """Entity-level report over the 12 XLM-R types."""
+def score(records: list[dict], predictions: list[list[dict]], gold_of=gold_spans, labels=XLMR_LABELS) -> dict:
+    """Entity-level report over the 12 XLM-R types, or over other `labels` with their own `gold_of(record)`."""
     tp, fp, fn, part = Counter(), Counter(), Counter(), Counter()
     by_var: dict[str, Counter] = defaultdict(Counter)
     kind, kind_hit = Counter(), Counter()
     mix: dict[str, Counter] = defaultdict(Counter)
     for r, spans in zip(records, predictions):
-        gold = set(gold_spans(r))
+        gold = set(gold_of(r))
         pred = {(s["start"], s["end"], s["label"]) for s in spans}
         var = (r.get("ext") or {}).get("variety") or r["language"]["primary"]
         by_var[var].update(tp=len(pred & gold), fp=len(pred - gold), fn=len(gold - pred))
@@ -107,7 +107,7 @@ def score(records: list[dict], predictions: list[list[dict]]) -> dict:
                 mix[f"kind:{r['ext']['distractor_kind']}"].update(lookalikes=len(hits), flagged=sum(hits))
     by_type = {k: {**prf(tp[k], fp[k], fn[k]),
                    "overlap_recall": round((tp[k] + part[k]) / (tp[k] + fn[k]), 4) if tp[k] + fn[k] else 0.0}
-               for k in XLMR_LABELS if tp[k] + fp[k] + fn[k]}
+               for k in labels if tp[k] + fp[k] + fn[k]}
     with_gold = [k for k in by_type if tp[k] + fn[k]]
     n = sum(kind.values())
     looks, flagged = (sum(c[x] for m, c in mix.items() if not m.startswith("kind:")) for x in ("lookalikes", "flagged"))

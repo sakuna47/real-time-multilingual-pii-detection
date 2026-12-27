@@ -81,6 +81,16 @@ Token classifier for the 12 `XLMR_LABELS` (BIO, 25 classes) on `FacebookAI/xlm-r
 - `errors.py` explains mistakes from saved predictions: wrong edges, wrong type, look-alike, not labelled; also word- and
   prompt-level accuracy and false-flag rate.
 
+## Merger of L1 and L2 (`src/detect/merge.py`)
+
+`Detector.load("data/models/xlmr_b3")(text)` -> list of `Detection` over all 14 types, ordered, never overlapping, with `layer` ("L1", "L2",
+"L1+L2") and `reasons` for the warnings (L3). Without a model it returns the L1 result. Rules per type:
+
+- EMAIL, CREDIT_CARD, VEHICLE_NUMBER: L1 decides. NIC, PHONE: L1 with a supporting word, else XLM-R must agree. IP_ADDRESS: XLM-R must agree.
+- BANK_ACCOUNT: XLM-R >= .5 with a word such as "account" near, >= .99 without, at most 15 digits. PASSWORD: >= .5 with a password word near.
+- All other types: XLM-R >= .85. An XLM-R answer of NIC, PHONE or EMAIL without a valid format is dropped.
+- `evaluate_merge.py` scores regex, XLM-R (limit .9) and the merger from saved predictions; it has no option for the test split.
+
 ## LLM layer (`src/llm`)
 
 - `get_llm(role)` builds an `LLM` from `configs/llm.toml`: provider adapter + rate limiter + retry (429/5xx/timeouts
@@ -120,5 +130,5 @@ disk and is copied to Drive every 5 minutes by `src/common/colab.py`).
 
 ## Tests
 
-`tests/test_*.py` (180 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
+`tests/test_*.py` (193 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
 translation engine, validation/splits/negatives, L1 regex engine. Run with the venv Python; pytest is not installed.

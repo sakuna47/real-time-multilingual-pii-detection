@@ -19,6 +19,7 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 10 | Phase 2: AI4Privacy → v1 migration and translation through the same engine | not started |
 | 11 | Detector training (XLM-R stages A and B, GLiNER), learning curve | XLM-R stages A and B **trained** (`xlmr_b3` with score limit 0.9: validate micro F1 0.958); experiments, test score and GLiNER not started |
 | 11a | L1 regex engine (`src/detect`, engine 2.0) | **done**, rebuilt after review, versions 1.0 and 2.0 both reported; cue words need native review |
+| 11b | Merger of L1 and L2 (`src/detect/merge.py` 1.0) | **done**, tuned on validate; test not scored |
 | 12 | Label set v2 (BANK_ACCOUNT, CREDIT_CARD, VEHICLE_NUMBER): code, tests, re-import, DeepSeek run, checks, splits | **done**; 1,974 v2 records **not human-reviewed yet** (sheet `data/review/v2_types.html`) |
 
 ## Data that exists
@@ -335,23 +336,42 @@ Both models on the same corrected labels. False alarms = look-alike numbers flag
 | `xlmr_b3`, none | .934 | .960 | .947 | .949 | .937 | 78/609 | .945 | 121/740 | 76 |
 | **`xlmr_b3`, 0.9** | .962 | .955 | **.958** | .965 | .929 | 34/609 | .967 | 45/740 | 134 |
 
-- **Recommended: `xlmr_b3` with a score limit near 0.9** (user has not confirmed yet). Without a limit it is not better than `xlmr_b2`.
+- **Recommended: `xlmr_b3` with a score limit near 0.9** (confirmed: the user started the merger with it). Without a limit it is not better than `xlmr_b2`.
   F1 gain over `xlmr_b2` at the same limit: +.003 to +.015 on validate (95% bootstrap by group); no difference on validate_mixed (-.008 to +.007).
   A limit chosen on one half and scored on the other half gives .958 against .950, so the gain is not from tuning the limit.
 - **Where the gain comes from:** `xlmr_b2` was trained on the old labels, `xlmr_b3` is the same recipe on the corrected data. At limit 0.9 the added names are
   found 70% against 30% (validate, 279 names). With those names left out of the scoring there is no gain: F1 .967 both on validate, .967 against .973
   for `xlmr_b2` on validate_mixed. Report it as the effect of correcting the data, not as a better method.
-- The limit is **not in the detector code**: only `src/ner/report.py` uses it. Set it in the merger.
+- The limit of 0.9 is only used in `src/ner/report.py`. The merger has its own limits (next section).
 - Weak spot of `xlmr_b3`: receipt and order numbers taken for bank accounts (BANK_ACCOUNT precision .862 at 0.9; .705 without a limit).
   Possible causes, not proven: 347 look-alike prompts left train with the near copies, and chance (the false alarm rate jumps between epochs in both
   runs; one seed each). Near copies did not explain the low rate of `xlmr_b2` (6.0% on prompts without a copy).
 - Files: `data/models/xlmr_b3`, `data/results/ner/*_names.json`, predictions of both models in `data/results/ner/predictions`.
   Supervisor pages remade in `data/results/report`; the images with the old labels are in `before_names/`.
 
+## Merger built (regex + `xlmr_b3`), 2026-12-27
+
+All 14 types, exact spans. XLM-R alone uses limit 0.9 and cannot find cards or vehicle numbers.
+
+| Validate | P | R | F1 | macro | Look-alikes flagged | Values missed completely | Clean prompts flagged |
+|---|---|---|---|---|---|---|---|
+| Regex | .917 | .338 | .494 | .409 | 165/609 | 3,928 | 147/549 |
+| XLM-R | .962 | .901 | .930 | .827 | 34/609 | 468 | 41/549 |
+| **Merger** | .966 | .960 | **.963** | .972 | 11/609 | 118 | 21/549 |
+
+- validate_mixed: merger F1 .973 (XLM-R .945, regex .590), look-alikes 28/740, missed 25, clean prompts flagged 9/240.
+- On the 12 XLM-R types only, before the password rule: F1 .962 against .958 (validate) and .972 against .967 (mixed); 95% bootstrap of the gain
+  +.002 to +.005 and +.002 to +.008. BANK_ACCOUNT F1 .919 -> .964 on validate, .902 -> .947 on mixed.
+- Weakest types: LOCATION .896, ADDRESS .936 (mostly wrong edges), PERSON .941 (76 names missed completely).
+- **Seen in a hand test:** "goddess Lakshmi" is now flagged as a person (`xlmr_b2` did not), and "Lakshmi Kandy wala inne" is read as one name.
+- Speed on the PC without a GPU: median 178 ms, 95% under 270 ms per prompt (60 validate prompts).
+- `cues.py` has a new list "password"; its two Sinhala/Tamil words (මුරපද, கடவுச்சொ) occur in train, `needs_review` by the user.
+- Results: `data/results/merge_xlmr_b3.json`. The supervisor pages do not show the merger yet.
+
 ## Immediate next steps (in order)
 
-Next (2026-12-27): when the user says so, build the span merger (L1 + `xlmr_b3`)
-and tune it, with the score limit, on validate and validate_mixed. In parallel: review and freeze the test split, including `test_mixed`. The lines below are older.
+Next (2026-12-27): review and freeze the test split, including `test_mixed`, then score it once. After that or in parallel: baselines (Presidio,
+spaCy, GLiNER), warnings (L3), FastAPI backend. The lines below are older.
 
 Next (2026-12-15): XLM-R code is ready (`src/ner`, notebook 04), **not trained yet**: run the notebook on a Colab GPU.
 Also: native review of `src/detect/cues.py`; review and freeze the test split.

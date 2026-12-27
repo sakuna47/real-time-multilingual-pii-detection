@@ -50,6 +50,9 @@ Settled with the user. Each has a reason; do not change one without asking the u
 | 2026-12-27 | Missing names are found by an LLM (Gemini Flash-Lite), not by XLM-R; a person decides for validate and test | Our model must not mark its own exam, and in train it has learned the gaps |
 | 2026-12-27 | Train prompts at least 50% the same in wording as a validate or test prompt are dropped from train; validate and test stay | The group rule only keeps versions of one source prompt together. It did not inflate `xlmr_b2`: validate F1 .947 with and .950 without the near copies |
 | 2026-12-27 | Leakage gate #17 covers generated values only; names found in real prompts are reported apart (`found_names_seen_in_train`) | Gandhi or Stephanie can occur in any prompt; generated values can and must be unique |
+| 2026-12-27 | `xlmr_b3` is the main model; `xlmr_b2` is kept as the "before" result | It finds the names that were unlabelled before (70% against 30% on validate). On all other values the two are equal |
+| 2026-12-27 | The merger decides **per type** which layer to trust, with fixed limits (`merge.Limits`), not with a trained model | Rules can be explained in a warning and need no extra data. Limits were chosen on validate; F1 stays within .001 on validate for a general limit between .8 and .95, and .85 misses fewer values than .9 with the same number of clean prompts flagged |
+| 2026-12-27 | A bank account without a word such as "account" near it needs an XLM-R score of .99. The held-out look-alike words (payment, transaction, reference) are **not** used | In train 91% of accounts have such a word. Using the held-out words would tune on the test wordings |
 
 ## Planned but not built
 
