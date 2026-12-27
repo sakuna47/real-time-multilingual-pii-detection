@@ -46,6 +46,8 @@ Settled with the user. Each has a reason; do not change one without asking the u
 | 2026-12-15 | The test split is scored only after it is reviewed and frozen; model choices use validate. Validate and test share the held-out hard-negative wordings, so the hard-negative rate on test is not fully independent of epoch selection (state this in the thesis) | Keeps the final score honest |
 | 2026-12-15 | Train hard negatives use **up to 6 wordings per kind and variety** (`resources/sl/negative_wordings.csv`), accepted by the user before use; held-out words are blocked by `wordings.HELDOUT_WORDS` | With one wording a model can memorise the sentence; validate/test wordings must stay unseen |
 | 2026-12-25 | Mixed records (PII and look-alikes together, `src/sl_gen/mixed.py`) are **separate files** beside the splits; stage B trains on train + mixed as `xlmr_b2` | `xlmr_b` learned that a prompt holds either PII or a look-alike: 0.3% look-alikes flagged in their own prompt, 39% after a PII record. Separate files keep older scores comparable. Real values are added in the same places, so "added number = harmless" cannot be the next shortcut |
+| 2026-12-27 | Every name of a person is PERSON, also famous, historical and fictional people (user left the choice to the agent) | The detector cannot know who is private or invented; one clear rule is easier to label and defend. Cost: a question about a famous person is also flagged, so L3 should warn softly when a name is the only finding |
+| 2026-12-27 | Missing names are found by an LLM (Gemini Flash-Lite), not by XLM-R; a person decides for validate and test | Our model must not mark its own exam, and in train it has learned the gaps |
 
 ## Planned but not built
 

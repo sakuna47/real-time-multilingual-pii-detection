@@ -57,6 +57,8 @@ py -m src.ner.english                                                      # sta
 py -m src.sl_gen.mixed      # after every new split: -> data/splits/sri_lankan_mixed/ (free, 10 s)
 py -m src.ner.pack                                                         # -> data/export/ner_training.zip
 py -m src.ner.train --out data/models/smoke --limit 160 --epochs 2 --batch-size 8 --max-len 256   # code check on CPU
+py -m src.validate.find_names --dry-run                        # missing PERSON labels: size and highest cost, no model
+py -m src.validate.find_names --splits validate --limit 60     # PAID trial (about $0.01); read known_names_found first
 py -m src.ner.shortcut <model dir> data/splits/sri_lankan/dev.jsonl --test lookalike_in_pii   # also: pii_in_lookalike, controls
 py -m src.ner.predict <model dir> --text "..."
 ```

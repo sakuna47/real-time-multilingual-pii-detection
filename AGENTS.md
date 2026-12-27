@@ -40,9 +40,10 @@ src/sl_gen/               NIC/phone/persona/value generators, resources builder,
 src/translate/            placeholder-translation engine + translator benchmark
 src/detect/               L1 regex engine (NIC, phone, email, IP, card, plate), cue words, evaluation
 src/ner/                  L2 XLM-R detector: token labels, stage A data, training, scoring, Colab pack
-src/validate/             deterministic checks, review sheet export/import
+src/validate/             deterministic checks, review sheet export/import, finder of missing names
 notebooks/03_sl_dataset.ipynb   Colab runner for the dataset (outputs to Google Drive)
 notebooks/04_xlmr_training.ipynb   Colab GPU training of XLM-R
+notebooks/05_eda.ipynb          exploratory data analysis (counts and charts only, no prompt text)
 01_/02_*.ipynb            original AI4Privacy download/exploration notebooks (phase 2 input)
 tests/                    script-style tests (no pytest needed)
 data/                     NOT in git: all generated data, cache, logs (local or on Drive)
@@ -56,7 +57,7 @@ Windows PC, Python 3.14 in a virtualenv. Always use the venv interpreter:
 .venv/Scripts/python.exe -m pip install -r requirements.txt
 ```
 
-Run every test suite (170 tests, all offline, no keys needed) before committing:
+Run every test suite (175 tests, all offline, no keys needed) before committing:
 
 ```bash
 for t in tests/test_*.py; do .venv/Scripts/python.exe "$t" | tail -1; done

@@ -80,6 +80,14 @@ max_tokens = 8192
 thinking_budget = 0         # Gemini: no hidden reasoning (billed as output); see FLORES check
 service_tier = "flex"       # Vertex Flex PayGo: ~50% price, best effort (verify traffic_type in the call log)
 
+[roles.name_finder]
+# lists the names of people in a prompt, to find missing labels (src/validate/find_names.py); a person decides
+model = "vertex:gemini-3.5-flash-lite"
+temperature = 0.0
+max_tokens = 4096
+thinking_budget = 0
+service_tier = "flex"
+
 [roles.smoke]
 model = "gemini:gemini-2.5-flash"
 temperature = 0.0
@@ -112,5 +120,5 @@ credits_usd = 17.37          # Google Developer Program credits on billing accou
 # Separate prepaid balances per provider (not the Google credit). The pipeline's budget guard checks the
 # provider(s) the run actually uses. Set credits_usd to the DeepSeek balance shown in its console.
 [budget.providers.deepseek]
-credits_usd = 2.34                 # DeepSeek console balance (topped up), read via /user/balance
-since = "2026-11-27T13:10:12"      # calls before this time were paid from earlier credit
+credits_usd = 0.00                 # DeepSeek console balance (topped up), read via /user/balance
+since = "2026-12-27T05:33:49"      # calls before this time were paid from earlier credit

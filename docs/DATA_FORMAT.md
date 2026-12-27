@@ -91,7 +91,7 @@ Rules, enforced by the validator:
 
 | Label | Subtypes | Notes |
 |---|---|---|
-| `PERSON` | — | Full or partial personal name. Titles (Mr., මහතා, திரு) are outside the span. |
+| `PERSON` | — | Full or partial personal name. Titles (Mr., මහතා, திரு) are outside the span. **Every** name of a person counts, also famous, historical and fictional people: the detector cannot know who is private. Not PERSON: a name inside a company, street, law or product name |
 | `ID_NUMBER` | `NIC_OLD`, `NIC_NEW`, `PASSPORT`, `DRIVING_LICENCE`, `SOCIAL_SECURITY`, `NATIONAL_ID`, `OTHER` | Sri Lankan NIC: old = 9 digits + V/X, new = 12 digits |
 | `PHONE` | `MOBILE`, `LANDLINE` | |
 | `EMAIL` | — | |
@@ -341,4 +341,5 @@ source record ids; `ext.wording` names the look-alike clause; `ext.place` says w
 |---|---|---|
 | 1.0 | 2026-11-20 | First version |
 | 1.1 | 2026-11-20 | Documented `ext.variety`, pipeline `ext` keys, tags and check names (§12). Additive only |
+| – | 2026-12-27 | Rule made explicit, format unchanged: every name of a person is `PERSON`, also famous and fictional people (§3). Older records do not follow it fully yet: see `src/validate/find_names.py` |
 | 1.2 | 2026-11-20 | Label set `v2`: `BANK_ACCOUNT`, `CREDIT_CARD` (NUMBER/CVV), `VEHICLE_NUMBER` (PLATE/CHASSIS); `LABEL_INFO` detector map and `training_label()` (NIC split out for XLM-R; regex-only labels → O). The v2 candidate `CARD_NUMBER` was renamed `CREDIT_CARD`. New checks, value formats and v2 hard negatives (§12). JSON Schema accepts `label_set` v1 or v2. Additive only: v1 records stay valid |

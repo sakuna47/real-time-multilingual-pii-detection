@@ -8,6 +8,10 @@ python-dotenv>=1.0
 google-genai>=1.0        # Gemini
 openai>=1.40             # OpenRouter and DeepSeek (OpenAI-compatible APIs)
 
+# Charts and notebooks (notebooks/05_eda.ipynb)
+matplotlib>=3.8
+ipykernel>=6.0
+
 # Sources and evaluation
 datasets>=2.18
 sacrebleu>=2.4           # chrF++ for the translator benchmark and back-translation checks
