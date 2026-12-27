@@ -2,8 +2,8 @@
 
     python -m src.sl_gen.mixed              # -> data/splits/sri_lankan_mixed/
 
-In splits/sri_lankan a record holds either PII or a look-alike number, never both, and every record without PII is
-short. XLM-R learned that style as a shortcut (src/ner/shortcut.py): it flagged 39% of the look-alikes that stood
+In splits/sri_lankan a record held either PII or a look-alike number, never both (since 2026-12-27 a few look-alike
+prompts also name a person; they are not used here), and every record without PII is short. XLM-R learned that style as a shortcut (src/ner/shortcut.py): it flagged 39% of the look-alikes that stood
 after a PII record, but 0.3% of those in their own prompt. These records break the link between style and answer.
 They are put together from texts of the same split and variety:
 
@@ -140,6 +140,8 @@ def build(records: list[dict], split: str, sizes: dict[str, int], seed: int = 42
     rng, extra = random.Random(f"mixed:{split}:{seed}"), accepted() if split == "train" else {}
     hosts, prompts, sents = defaultdict(list), defaultdict(list), defaultdict(list)
     for r in sorted(records, key=lambda r: hashlib.sha256(f"mixed:{r['id']}".encode()).hexdigest()):
+        if r["spans"] and r["distractors"]:
+            continue                       # a look-alike prompt that also names a person: already mixed
         if r["spans"]:
             hosts[variety(r)].append(r)
             sents[variety(r)] += [(r, p) for p in sentences(r)[:2]]

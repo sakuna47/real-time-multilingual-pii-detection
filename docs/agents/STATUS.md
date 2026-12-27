@@ -1,4 +1,4 @@
-# Status (last updated 2026-12-25)
+# Status (last updated 2026-12-27)
 
 Update this file whenever a meaningful step finishes. Numbers below are exact unless marked "estimate".
 
@@ -209,7 +209,7 @@ downloaded notebook's output). Exact span + type, 2,304 validate records.
   its own English validate set.
 - The best epoch was chosen on validate, so these scores are slightly optimistic.
 
-## Mixed records against the shortcut, 2026-12-25 (data ready, model NOT retrained yet)
+## Mixed records against the shortcut, 2026-12-25 (retrained: see the next section)
 
 `src/sl_gen/mixed.py` -> `data/splits/sri_lankan_mixed/`. No LLM, no new Sinhala/Tamil sentences; `splits/sri_lankan` is unchanged.
 - Train 11,314 + 6,400 mixed = 17,714; validate_mixed 1,200; test_mixed 1,200 (not scored). `validate.jsonl` there (3,504) is
@@ -221,11 +221,113 @@ downloaded notebook's output). Exact span + type, 2,304 validate records.
 - To disclose: mixed records are assembled automatically, not reviewed, and a source text can appear in up to three of them, so
   the 1,200 are not fully independent. Validate_mixed and test_mixed use the same held-out wordings as validate and test.
 
+## `xlmr_b2`: the shortcut is mostly gone, 2026-12-27 (validate only; test and test_mixed NOT scored)
+
+Stage B on train + mixed, trained by the user on Colab. Scores: `data/results/ner/xlmr_b{,2}_validate{,_mixed}.json`.
+
+| | L1 2.0 | `xlmr_b` | `xlmr_b2` |
+|---|---|---|---|
+| validate, micro F1 | - | .950 | **.951** |
+| validate, look-alikes flagged (alone in a prompt) | 165/609 (27.1%) | 2/609 (0.3%) | 35/609 (5.7%) |
+| validate_mixed, micro F1 | - | .911 | **.953** |
+| validate_mixed, look-alikes flagged | 172/740 (23.2%) | 188/740 (25.4%) | **32/740 (4.3%)** |
+
+- validate_mixed F1: NIC .926 -> .989, PHONE .883 -> .981, BANK_ACCOUNT .796 -> .914, ID_NUMBER .835 -> .946. Real values next to
+  a look-alike are found more often too (recall .926 -> .997 in `pii_with_lookalike`).
+- **Got worse:** receipt numbers ("payment reference ...", 10 or 12 digits) are 26/63 on validate and 23/102 on validate_mixed,
+  the largest group left; BANK_ACCOUNT F1 on validate .970 -> .926 (35 false positives, was 9). Tracking 4/92 and 8/102.
+  Do not add "payment reference" to train: it is a held-out wording.
+- Quote about 4-6% for look-alikes, not 0.3%. The best epoch was chosen on validate + mixed validate, so slightly optimistic.
+- Weakest types on validate: LOCATION .874, PERSON .922 (214 of the 382 false positives).
+- Checked on the PC (`data/models/xlmr_b2`): file complete, 17,714 train records, commit ca49470, best epoch 5 of 5. The shortcut test
+  (`shortcut.py`, look-alike after a PII record) fell from 81/210 (39%) to 15/210 (7%).
+- `src/ner/report.py` writes EDA, preprocessing and results pages (`data/results/report/`) for the supervisor.
+
+## Why `xlmr_b2` is wrong, and what would help, 2026-12-27 (validate only)
+
+`src/ner/errors.py` on saved predictions (`data/results/ner/predictions/`). EDA notebook: `notebooks/05_eda.ipynb` (counts only).
+
+| View | validate | validate_mixed |
+|---|---|---|
+| Values: P / R / F1 | .931 / .971 / .951 | .929 / .977 / .953 |
+| Values missed completely | 44 of 5,326 (0.8%) | 14 of 2,710 (0.5%) |
+| Words: accuracy / false-flag rate | 99.7% / 0.26% | 99.7% / 0.30% |
+| Prompt has PII or not: accuracy / false-flag rate | 97.7% / 7.3% | 98.8% / 4.8% |
+| Prompts with every value exactly right | 89.8% | 89.2% |
+
+Do not quote word accuracy alone: 93% of the words are not PII.
+
+- **Gold labels are incomplete.** 219 of the 382 false positives on validate are "not labelled", 164 of them PERSON, mostly in WildChat
+  prompts. The agent read a random 45 of the 164: about 40 are person names (fictional, public or unknown people) that the gold
+  does not label. Real precision is higher than measured; train has the same gap. (An estimate of F1 about .96 made here was wrong, see below.)
+  WildChat F1 .912, Nemotron .973. **Rule decided 2026-12-27: every person name counts (DATA_FORMAT section 3).**
+- Wrong edges: 100. Often name + case ending, or place joined to an address.
+- Possible gains without training (tried, not applied): score limit .8 gives F1 .957 / .963 and prompt false flags 4.9% / 4.0%, but
+  values missed completely rise from 44 to 67 on validate. Whole-word spans add about .001-.002. Tune both in the merger.
+- Label candidates may come from the model for train, but a person must accept them. For test, do not use the model's suggestions: a
+  reviewer should read the prompts, or the test would lean towards this model.
+- **Name run done 2026-12-27** (`src/validate/find_names.py`, Gemini Flash-Lite, all 7,197 prompts not from Nemotron, 0 failed, $0.30):
+
+  | Split | Known names found | Missing names suggested | Prompts |
+  |---|---|---|---|
+  | train | 93.6% of 1,299 | 644 | 440 |
+  | validate | 94.9% of 820 | 337 | 146 |
+  | test | 95.9% of 1,157 | 364 | 210 |
+
+  The agent read 80 random suggestions (train and validate): most are names of people. Seen errors: ordinary words (karunakara, "please"),
+  brands, a hotel, endings kept on the name. On validate the LLM also suggests 132 of the 162 unlabelled PERSON values that `xlmr_b2` reports.
+  No label has changed.
+- **First review, 2026-12-27:** the user exported both files (356 prompts), but all 701 names came back "yes", also `gpt` and "biryani". The page
+  started every name as "yes"; five refusals were typed as notes instead (Captain America, Yko, chanux, Walter White, Devdat).
+  **So these two files do not count as human verification of each name.** The agent then read all suggestions and put the doubtful words in
+  `data/review/names/doubtful.json`: 89 questions, 141 spellings, all three splits.
+- **Doubtful page answered 2026-12-27** (141 spellings: 70 yes, 71 no). About 40 "yes" answers break the rule or the plain meaning (`gpt`,
+  biryani, `Vina` = question, goddess names, Ajanta caves, a turtle species, invented company words): settle them with the user first.
+- **Overrides:** 56 spellings changed from yes to no in `data/review/names/overrides.json` (agent's reading, `needs_review`, the user must confirm; many
+  are Tamil). User's decision: `gpt` no, `Sydney` yes (the page had wrongly asked both as one question). `flex` and Don stay yes.
+- **Second reading by the agent (asked for by the user), 2026-12-27:** every remaining name was read in a sentence (one sentence per different spelling).
+  More refusals, for example `Ali` = elephants, a cup, a space centre, World Earth Day. 60 or so spellings lost an attached ending. All refusals with
+  reasons: `overrides.json`; result with positions: `final.json` (both in `data/review/names/`, applied: see the next section).
+- `xlmr_b2` found Lakshmi as a friend's name in 7 of 7 test sentences (one per style plus English) and did not flag "the Hindu goddess Lakshmi".
+- **Effect on `xlmr_b2`, same predictions, validate relabelled in memory only (nothing written):**
+
+  | Validate labels | P | R | F1 | Clean prompts flagged | Values missed completely |
+  |---|---|---|---|---|---|
+  | old | .931 | .971 | .951 | 46/633 (7.3%) | 44 |
+  | as the user answered (+317 names) | .951 | .936 | .944 | 34/554 (6.1%) | 224 |
+  | clear ones corrected (+285 names) | .951 | .941 | .946 | 35/568 (6.2%) | 192 |
+
+  So the earlier guess of F1 about .96 without retraining was **wrong**: the LLM also found 148 names that the model misses. Look-alike false flags
+  do not change. Do not pick the label version by its score. Waiting for the user: fix labels and retrain, or keep the old labels and
+  report the gap as a limitation.
+- Earlier plan, done: the user answers `data/review/names/review_doubtful.html` (nothing chosen beforehand) and exports `names_doubtful_a1.csv`.
+  Report it as: found by an LLM, screened by an AI agent, doubtful ones decided by a native speaker. Walter White and Devdat stay PERSON under
+  the rule. Then: write the import, decide train (accept the suggestions, or review a sample first), rebuild splits and mixed data, retrain,
+  and score old and new models on the new labels.
+- **Leftover placeholders found:** about 20 prompts still hold tokens such as `LASTNAME1_B` or `PERSON_1` (train 17, validate 1, test 4; a few
+  matches such as `IP22` may be normal text). Mostly AI4Privacy. Remove them in the same rebuild and add a check for these tokens.
+- **DeepSeek live balance is $0.00** (2026-12-27) although our log expected $2.29. Cause unknown; the user should look at the usage page.
+- Still missing for the thesis: test score, baselines (Presidio, spaCy, GLiNER), stage A ablation, faster CPU inference.
+
+## Names added, near copies removed, ready for `xlmr_b3`, 2026-12-27 (user approved)
+
+- **1,071 names added** to 623 records in `data/validated` (`source_labels: ["found_name"]`), 1,070 of them in the splits. No text changed, no old label lost.
+- **18 prompts with a leftover placeholder** set to `auto_failed` (13 train, 1 validate, 4 test). `checks.py` now catches them.
+- **Near copies:** 587 train prompts dropped (347 look-alike prompts, 131 Nemotron, 89 WildChat, 17 AI4Privacy, 3 Aya; list in
+  `data/splits/sri_lankan/near_copies.json`). They did not inflate the old score: `xlmr_b2` validate F1 is .947 on all prompts, .950 without them.
+  Still open: about 170 test prompts resemble one of about 140 validate prompts, and stage A (English) was not checked for near copies.
+- **Splits now:** train 10,714, validate 2,303, test 2,930; mixed train 17,114, mixed validate 3,503, validate_mixed and test_mixed 1,200 each.
+  All leakage gates are met. 40 of 2,339 test names (1.7%) also occur in train as real names.
+- **Baseline on the new validate:** `xlmr_b2` P .952 R .943 F1 .947, macro F1 .959, PERSON P .946 R .885 F1 .914, look-alikes 35/609. Scores from before
+  this date use the old labels: do not compare them with `xlmr_b3`.
+- `data/export/ner_training.zip` rebuilt (26.0 MB, checked). Notebook 04 scores `xlmr_b2` again and trains `xlmr_b3`; score files end in `_names`.
+- Backup of the old splits and records: `data/backup_pre_names_20261227`. The supervisor report pages (`src/ner/report.py`) still show the old numbers.
+- **Next:** the user uploads the zip and trains `xlmr_b3` on Colab. A Tamil speaker should still check the Tamil name decisions.
+
 ## Immediate next steps (in order)
 
-Next (2026-12-25): the user uploads the new zip and runs notebook 04 on Colab (needs the code pushed to GitHub first), then
-compare `xlmr_b` with `xlmr_b2` on validate and validate_mixed. After that the span merger (**not started**: its thresholds
-depend on the new model). In parallel: review and freeze the test split, now including `test_mixed`. The lines below are older.
+Next (2026-12-27): build the span merger (L1 + `xlmr_b2`)
+and tune it on validate and validate_mixed. In parallel: review and freeze the test split, including `test_mixed`. The lines below are older.
 
 Next (2026-12-15): XLM-R code is ready (`src/ner`, notebook 04), **not trained yet**: run the notebook on a Colab GPU.
 Also: native review of `src/detect/cues.py`; review and freeze the test split.

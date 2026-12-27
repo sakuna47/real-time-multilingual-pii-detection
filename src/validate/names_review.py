@@ -1,6 +1,10 @@
 """Page to accept or reject the missing names from src/validate/find_names.py.
 
     python -m src.validate.names_review validate test     # -> data/review/names/review_<split>.html
+    python -m src.validate.names_review --doubtful        # -> data/review/names/review_doubtful.html
+
+--doubtful asks about the word groups in data/review/names/doubtful.json, all splits together. Nothing is chosen
+beforehand: on the pages per split every name starts as "yes", and in the first review no name was refused.
 
 One card per prompt. Every suggested name starts as "yes"; click a name that is wrong, add names the LLM missed, then
 press "Checked". Work is kept in the browser; "Export CSV" downloads names_<split>_<annotator>.csv with one row per
@@ -101,6 +105,67 @@ products do not. Then press <b>Checked</b>.</p>{cards}</main>
 <script>const SHEET = {sheet};{SCRIPT}</script></body></html>"""
 
 
+DOUBT_SCRIPT = r"""
+const KEY = "pii-names:doubtful"; let S = {};
+try { S = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) {}
+const cards = [...document.querySelectorAll(".card")];
+function paint(){ cards.forEach(c => { c.classList.toggle("done", !!S[c.dataset.key]);
+    c.querySelectorAll("button[data-v]").forEach(b => b.setAttribute("aria-pressed", String(S[c.dataset.key] === b.dataset.v))); });
+  document.getElementById("count").textContent = cards.filter(c => S[c.dataset.key]).length + " / " + cards.length + " answered"; }
+cards.forEach(c => c.querySelectorAll("button[data-v]").forEach(b => b.addEventListener("click", () => {
+  S[c.dataset.key] = b.dataset.v; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} paint();
+  const next = cards.find(x => !S[x.dataset.key]); if (next) next.scrollIntoView({block: "center"}); })));
+const cell = s => { s = String(s); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+function rows(){ const who = document.getElementById("annotator").value || "a1", out = [["value", "verdict", "annotator"]];
+  cards.forEach(c => { const v = S[c.dataset.key]; if (v) JSON.parse(c.dataset.values).forEach(x => out.push([x, v, who])); }); return out; }
+document.getElementById("export").addEventListener("click", () => {
+  const a = document.createElement("a"), who = document.getElementById("annotator").value || "a1";
+  a.href = URL.createObjectURL(new Blob(["\ufeff" + rows().map(r => r.map(cell).join(",")).join("\n")], {type: "text/csv"}));
+  a.download = "names_doubtful_" + who + ".csv"; a.click(); });
+paint();
+"""
+DOUBT_STYLE = STYLE + """
+.ans{font-size:15px;padding:8px 18px}.ans[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.card h2{font-size:20px;margin:0 0 6px;overflow-wrap:anywhere}.ex{margin:4px 0;color:var(--muted);overflow-wrap:anywhere}
+.ex b{color:var(--fg);background:var(--pii);padding:0 3px;border-radius:3px}
+"""
+
+
+def render_doubtful(groups: list[list[str]], examples: dict[str, list[tuple[str, int, int]]], per_group: int = 4) -> str:
+    """One question per group of spellings, with sentences from the data. examples: value -> [(text, start, end)]."""
+    cards = []
+    for i, g in enumerate(groups, 1):
+        found = [x for k in range(per_group) for v in g for x in examples[v][k:k + 1]][:per_group]   # every spelling first
+        ex = "".join(f'<p class="ex">…{html.escape(t[max(0, s - 60):s])}<b>{html.escape(t[s:e])}</b>{html.escape(t[e:e + 60])}…</p>'
+                     for t, s, e in found)
+        n = sum(len(examples[v]) for v in g)
+        cards.append(f"""
+<section class="card" data-key="{html.escape(g[0])}" data-values="{html.escape(json.dumps(g, ensure_ascii=False))}">
+<div class="meta"><span>{i} of {len(groups)}</span><span>used {n} times</span></div><h2>{html.escape(', '.join(g))}</h2>{ex}
+<div class="ctl"><button class="ans" data-v="yes">Yes, a person's name</button><button class="ans" data-v="no">No</button></div></section>""")
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doubtful names</title><style>{DOUBT_STYLE}</style></head><body>
+<header><h1>Doubtful names</h1><span class="count" id="count" aria-live="polite"></span>
+<label class="count">Your code <input type="text" id="annotator" value="a1" size="4"></label>
+<button class="primary" id="export">Export CSV</button></header>
+<main><p class="help">Is the marked word the name of a person <b>in these sentences</b>? Say <b>Yes</b> for real, famous or story people
+whose name a real person could have (Harry Potter). Say <b>No</b> for ordinary words, companies, products, places, gods, animals, and
+hero or monster names (Captain America).</p>{"".join(cards)}</main><script>{DOUBT_SCRIPT}</script></body></html>"""
+
+
+def doubtful_page(folder: Path, splits_dir: Path) -> int:
+    groups = json.loads((folder / "doubtful.json").read_text(encoding="utf-8"))
+    examples: dict[str, list] = {v: [] for g in groups for v in g}
+    for s in FILES:
+        cands = [c for c in iter_jsonl(folder / f"{s}.jsonl") if c["value"] in examples]
+        ids = {c["id"] for c in cands}
+        texts = {r["id"]: r["text"] for r in iter_jsonl(splits_dir / FILES[s]) if r["id"] in ids}
+        for c in cands:
+            examples[c["value"]].append((texts[c["id"]], c["start"], c["end"]))
+    (folder / "review_doubtful.html").write_text(render_doubtful(groups, examples), encoding="utf-8")
+    return len(groups)
+
+
 def read_decisions(path: str | Path) -> list[dict]:
     with open(path, encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
@@ -112,9 +177,14 @@ def read_decisions(path: str | Path) -> list[dict]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("splits", nargs="+", choices=list(FILES))
+    ap.add_argument("splits", nargs="*", metavar="split", help="train, validate, test")
+    ap.add_argument("--doubtful", action="store_true")
     args = ap.parse_args(argv)
+    if set(args.splits) - set(FILES) or not (args.splits or args.doubtful):
+        ap.error("give one or more of: train validate test, or --doubtful")
     folder = data_root() / "review" / "names"
+    if args.doubtful:
+        print(doubtful_page(folder, data_root() / "splits" / "sri_lankan"), "questions ->", folder / "review_doubtful.html")
     for s in args.splits:
         cands: dict[str, list[dict]] = {}
         for c in iter_jsonl(folder / f"{s}.jsonl"):

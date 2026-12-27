@@ -78,6 +78,14 @@ def test_text_is_never_put_inside_a_value():
         assert new[spans[0]["start"]:spans[0]["end"]] == text[9:24]
 
 
+def test_a_lookalike_prompt_that_names_a_person_is_not_used():
+    recs = records("train")
+    neg = next(r for r in recs if r["distractors"])
+    neg["spans"] = [{"start": 0, "end": 4, "label": "PERSON", "subtype": None, "value": neg["text"][:4]}]
+    out = mixed.build(recs, "train", {k: 12 for k in mixed.SIZES["train"]})
+    assert out and not any(neg["id"] in r["ext"]["mixed_from"] for r in out)
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in sorted(globals().copy().items()):

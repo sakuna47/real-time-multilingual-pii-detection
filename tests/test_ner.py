@@ -149,6 +149,19 @@ def test_score_counts_lookalikes_beside_pii():
     assert "mixed" not in score([rec(2, "Kamal", [])], [[]])
 
 
+def test_error_analysis_names_each_mistake():
+    from src.ner.errors import analyse
+    text = "Kamal Perera 0774829163 ref 0759918664 Colombo ok"
+    r = rec(1, text, [(0, 12, "PERSON", None), (13, 23, "PHONE", None), (39, 46, "LOCATION", None)], distractors=[{"start": 28, "end": 38}])
+    clean = rec(2, "nothing here", [])
+    say = lambda s, e, k: {"start": s, "end": e, "label": k, "score": 0.9}  # noqa: E731
+    rep, _ = analyse([r, clean], {r["id"]: [say(0, 5, "PERSON"), say(13, 23, "NIC"), say(28, 38, "PHONE"), say(47, 49, "PERSON")], clean["id"]: []})
+    assert rep["false_positives"]["by_reason"] == {"wrong edges": 1, "wrong type": 1, "look-alike": 1, "not labelled": 1}
+    assert rep["values_missed_completely"]["by_type"] == {"LOCATION": 1}
+    assert (rep["prompts"]["accuracy"], rep["prompts"]["false_flag_rate"], rep["prompts_fully_right"]) == (1.0, 0.0, 0.5)
+    assert (rep["words"]["tp"], rep["words"]["fn"], rep["words"]["fp"], rep["words"]["tn"]) == (2, 2, 2, 3)
+
+
 def test_training_learns_saves_and_reloads():
     tok = char_tokenizer()
     with tempfile.TemporaryDirectory() as d:

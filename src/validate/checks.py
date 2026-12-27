@@ -9,7 +9,7 @@ the generated files are not modified.
 
 Checks
   schema            validate_record() (offsets, NFC, labels, declared scripts, ...)
-  no_placeholders   no {LABEL_n} token left in the text
+  no_placeholders   no {LABEL_n} token and no source placeholder (LASTNAME1_B, USERNAME_F) left in the text
   variety_scripts   native script present (si, ta, *-en), absent (*-rom); both scripts in *-en
   nic_format        every NIC span decodes (old or new format)
   nic_dob           tag nic_dob_consistent is backed by a decodable NIC
@@ -49,10 +49,18 @@ MIN_CMI = 5.0
 FOREIGN_RE = re.compile(r"\bUSA\b|\$\s?\d|\b(?:U\.S\.|California|Texas|New York|Florida|Maricopa|SSN|dollars?"
                         r"|Mexican|Cuban)\b|(?i:\b(?:united states|social security|zip code|puerto rican)\b)")
 LOAN_CARD_RE = re.compile(r"\bloan\s*/\s*debit\b|\bloan card\b", re.I)
+# Placeholders of the source datasets that nobody filled: LASTNAME1_B, [TITLE_D], USERNAME_F, "{ PERSON_1}", [CITY].
+# Not matched on purpose: table headings (LASTNAME1, POSTCODE) and log text ([ERROR])
+LEFTOVER_RE = re.compile(r"\b(?:GIVENNAME|LASTNAME)\d*_[A-Z]|\bUSERNAME_[A-Z]\b|\[TITLE_[A-Z]\]|\[CITY\]"
+                         r"|\{\s*[A-Z][A-Z_]*_\d+\s*\}", re.I)
 SOFT_CHECKS = {"localised", "card_term"}
 _TOKEN = re.compile(r"\w+", re.U)
 SCRIPT_OF = {"Sinh": re.compile(r"[඀-෿]"), "Taml": re.compile(r"[஀-௿]"),
              "Latn": re.compile(r"[A-Za-z]")}
+
+
+def has_leftover(text: str) -> bool:
+    return bool(LEFTOVER_RE.search(text))
 
 
 def _without_spans(rec: dict) -> str:
@@ -87,7 +95,7 @@ def check_record(rec: dict, seen: set[str]) -> dict:
     c["schema"] = not errors
     if errors:
         c["schema_errors"] = errors[:3]
-    c["no_placeholders"] = not ph.find(rec["text"])
+    c["no_placeholders"] = not ph.find(rec["text"]) and not has_leftover(rec["text"])
 
     code = (rec.get("ext") or {}).get("variety")
     v = VARIETIES.get(code)

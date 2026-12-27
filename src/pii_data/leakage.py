@@ -7,7 +7,8 @@ Prints JSON and writes <folder>/leakage_report.json. "seen_in_train" is the shar
 exact value also appears as a span value of the same label in the train split.
 
 --gate checks the dataset targets set on 2026-11-27 (issues 17-20), see GATES:
-  #17 no test value of any type also in train; #18 real chat prompts (WildChat, Aya) are at least 40%
+  #17 no generated test value of any type also in train (names found in real prompts, source_labels found_name, are
+  reported in found_names_seen_in_train instead: Gandhi or Stephanie may occur anywhere); #18 real chat prompts (WildChat, Aya) are at least 40%
   of test PII records; #19 at least 100 test spans of every type; #20 no test hard negative uses a train
   template and at least 100 test hard negatives per variety.
 """
@@ -28,24 +29,34 @@ REAL_PROMPT_PREFIXES = ("wildchat", "aya")
 VARIETIES = ("si", "ta", "si-en", "ta-en", "si-rom", "ta-rom")
 
 
+def is_found(span: dict) -> bool:
+    """A name that was missing a label at first (src/validate/names_apply.py); it stands in the real source text."""
+    return "found_name" in (span.get("source_labels") or [])
+
+
 def report(folder: Path) -> dict:
     splits = {s: [json.loads(l) for l in open(folder / f"{s}.jsonl", encoding="utf-8") if l.strip()]
               for s in ("train", "dev", "test")}
     counts: dict[str, Counter] = {s: Counter() for s in splits}
     train_values: dict[str, set] = defaultdict(set)
+    found_train: set = set()
     for s, recs in splits.items():
         for r in recs:
             for sp in r["spans"]:
                 lab = training_label(sp, "xlmr") or sp["label"]
                 counts[s][lab] += 1
                 if s == "train":
-                    train_values[lab].add(sp["value"])
+                    (found_train if is_found(sp) else train_values[lab]).add(sp["value"])
     seen = {}
     for lab in sorted(counts["test"]):
         vals = [sp["value"] for r in splits["test"] for sp in r["spans"]
-                if (training_label(sp, "xlmr") or sp["label"]) == lab]
+                if (training_label(sp, "xlmr") or sp["label"]) == lab and not is_found(sp)]
         hit = sum(v in train_values[lab] for v in vals)
         seen[lab] = {"test_spans": len(vals), "seen_in_train": hit, "share": round(hit / len(vals), 3) if vals else 0}
+    names = [(sp["value"], is_found(sp)) for r in splits["test"] for sp in r["spans"] if sp["label"] == "PERSON"]
+    every_train = found_train | train_values["PERSON"]
+    either = [v for v, found in names if v in every_train and (found or v in found_train)]
+    found_seen = {"test_names": len(names), "seen_in_train": len(either), "share": round(len(either) / len(names), 3) if names else 0}
     neg = {s: sum("hard_negative" in r.get("tags", []) for r in recs) for s, recs in splits.items()}
     neg_var = {s: dict(Counter(r["ext"]["variety"] for r in recs if "hard_negative" in r.get("tags", [])))
                for s, recs in splits.items()}
@@ -65,7 +76,7 @@ def report(folder: Path) -> dict:
            "negative_templates": templates,
            "hard_negatives_by_variety": neg_var,
            "spans_by_label": {lab: {s: counts[s][lab] for s in splits} for lab in sorted(set().union(*counts.values()))},
-           "test_values_seen_in_train": seen}
+           "test_values_seen_in_train": seen, "found_names_seen_in_train": found_seen}
     (folder / "leakage_report.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
     return out
 

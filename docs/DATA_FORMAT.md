@@ -91,7 +91,7 @@ Rules, enforced by the validator:
 
 | Label | Subtypes | Notes |
 |---|---|---|
-| `PERSON` | — | Full or partial personal name. Titles (Mr., මහතා, திரு) are outside the span. **Every** name of a person counts, also famous, historical and fictional people: the detector cannot know who is private. Not PERSON: a name inside a company, street, law or product name |
+| `PERSON` | — | Full or partial personal name. Titles (Mr., මහතා, திரு) are outside the span. **Every** name of a person counts, also famous, historical and fictional people: the detector cannot know who is private. A story character counts if a real person could have the name (Harry Potter); a hero, monster or animal name does not (Captain America). The sentence decides, not the word: Lakshmi is PERSON for a friend and not PERSON for the goddess. Not PERSON: gods, and a name inside a company, street, law or product name |
 | `ID_NUMBER` | `NIC_OLD`, `NIC_NEW`, `PASSPORT`, `DRIVING_LICENCE`, `SOCIAL_SECURITY`, `NATIONAL_ID`, `OTHER` | Sri Lankan NIC: old = 9 digits + V/X, new = 12 digits |
 | `PHONE` | `MOBILE`, `LANDLINE` | |
 | `EMAIL` | — | |

@@ -1,0 +1,188 @@
+"""Report pages for people: data analysis (EDA), preprocessing and XLM-R results, as HTML.
+
+    python -m src.ner.report          # -> data/results/report/{1_eda,2_preprocessing,3_results}.html
+
+Every number about the data and the scores is read from data/splits, data/validated and data/results/ner. The pages
+hold counts and scores only, no record text. XLM-R scores are from validate: the test split is not scored yet.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import statistics
+import sys
+from collections import Counter
+from pathlib import Path
+
+from ..common.paths import REPO_ROOT, data_root
+from ..pii_data.record import iter_jsonl, training_label
+from .data import MAX_LEN, STRIDE
+
+TITLE = "Real-Time PII Detection and Masking in AI Prompts for Sri Lankan Users"
+SPLITS = {"Train": "train", "Validate": "dev", "Test": "test"}
+STYLES = {"si": "Sinhala", "ta": "Tamil", "si-en": "Sinhala + English", "ta-en": "Tamil + English",
+          "si-rom": "Singlish (Sinhala in English letters)", "ta-rom": "Tanglish (Tamil in English letters)"}
+TYPES = {"PERSON": "Person name", "EMAIL": "Email", "ADDRESS": "Address", "PHONE": "Phone", "LOCATION": "Location",
+         "NIC": "NIC number", "USERNAME": "Username", "BANK_ACCOUNT": "Bank account", "ID_NUMBER": "Passport / licence / other ID",
+         "CREDIT_CARD": "Credit card", "PASSWORD": "Password", "DOB": "Date of birth", "VEHICLE_NUMBER": "Vehicle number",
+         "IP_ADDRESS": "IP address"}
+SOURCES = {"nvidia/Nemotron-PII": "Nemotron-PII (translated)", "allenai/WildChat-1M": "WildChat (real chat prompts)",
+           "CohereLabs/aya_dataset": "Aya (Sinhala / Tamil prompts)", "ai4privacy/pii-masking-300k": "AI4Privacy (translated)",
+           "RukDias/SinMix2Mono": "SinMix2Mono (Singlish)",
+           "NLPC-UOM/Sinhala-English-Code-Mixed-Code-Switched-Dataset": "NLPC-UOM (Sinhala-English social media)"}
+CSS = """
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#191919;font:17px/1.5 "Segoe UI",system-ui,sans-serif;width:1400px;padding:44px 52px}
+h1{font-size:32px;line-height:1.25;margin:0 0 4px}h2{font-size:20px;margin:0 0 4px}.sub{color:#666;margin:0 0 26px}
+.row{display:flex;gap:44px;margin-bottom:34px}.row>div{flex:1;min-width:0}.note{color:#666;font-size:15px;margin:0 0 12px}
+.tile b{display:block;font-size:38px;line-height:1.2;font-weight:600}.tile{border-top:1px solid #dcdcdc;padding-top:12px;color:#666}
+.tile b{color:#191919}table{border-collapse:collapse;width:100%}th{text-align:left;color:#666;font-weight:600;font-size:15px}
+td,th{padding:8px 12px 8px 0;border-bottom:1px solid #e6e6e6;vertical-align:top}.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.main td{background:#eaf3fe;font-weight:600}td:first-child,th:first-child{padding-left:8px}td:last-child,th:last-child{padding-right:8px}
+.bar{display:grid;grid-template-columns:var(--w,235px) 1fr;gap:12px;align-items:center;height:30px}.bar>span{text-align:right;font-size:16px}
+.bar i{display:inline-block;height:16px;background:#257de0;border-radius:0 4px 4px 0;vertical-align:middle;margin-right:8px}
+.bar em{font-style:normal;color:#666;font-size:15px;font-variant-numeric:tabular-nums}
+.cols{display:flex;align-items:flex-end;gap:8px;height:170px;border-bottom:1px solid #cfcfcf}.cols div{flex:1;text-align:center;font-size:14px;color:#666}
+.cols i{display:block;width:24px;margin:4px auto 0;background:#257de0;border-radius:4px 4px 0 0}.x{display:flex;gap:8px;font-size:13px;color:#666}
+.x span{flex:1;text-align:center}ol,ul{margin:6px 0 0;padding-left:22px}li{margin-bottom:8px}footer{color:#666;font-size:15px;border-top:1px solid #e6e6e6;padding-top:14px}
+"""
+
+
+def page(heading: str, sub: str, body: str, foot: str) -> str:
+    return (f'<!doctype html><html lang="en"><meta charset="utf-8"><title>{html.escape(heading)}</title><style>{CSS}</style>'
+            f"<h1>{html.escape(heading)}</h1><p class=sub>{html.escape(sub)}</p>{body}<footer>{foot}</footer></html>")
+
+
+def table(head: list[str], rows: list[list], numeric: set[int] = frozenset(), main: set[int] = frozenset()) -> str:
+    cell = lambda tag, i, v: f"<{tag}{' class=n' if i in numeric else ''}>{v}</{tag}>"  # noqa: E731
+    return ("<table><tr>" + "".join(cell("th", i, h) for i, h in enumerate(head)) + "</tr>" +
+            "".join(f"<tr{' class=main' if j in main else ''}>" + "".join(cell("td", i, v) for i, v in enumerate(r)) + "</tr>"
+                    for j, r in enumerate(rows)) + "</table>")
+
+
+def bars(items: list[tuple[str, int]], width: int = 235) -> str:
+    top = max(n for _, n in items)
+    return "".join(f'<div class=bar style="--w:{width}px"><span>{k}</span><div><i style="width:{78 * n / top:.1f}%"></i>'
+                   f"<em>{n:,}</em></div></div>" for k, n in items)
+
+
+def histogram(lengths: list[int]) -> str:
+    edges = [0, 100, 200, 400, 600, 800, 1000, 10**9]
+    names = ["under 100", "100-199", "200-399", "400-599", "600-799", "800-999", "1000+"]
+    share = [100 * sum(a <= n < b for n in lengths) / len(lengths) for a, b in zip(edges, edges[1:])]
+    return ('<div class=cols>' + "".join(f"<div>{'<1' if 0 < s < .5 else round(s)}%<i style='height:{s * 1.8:.0f}px'></i></div>" for s in share) +
+            "</div><div class=x>" + "".join(f"<span>{n}</span>" for n in names) + "</div>")
+
+
+def eda() -> str:
+    recs = {k: list(iter_jsonl(data_root() / "splits" / "sri_lankan" / f"{f}.jsonl")) for k, f in SPLITS.items()}
+    every = [r for v in recs.values() for r in v]
+    pii, neg = [r for r in every if r["spans"]], [r for r in every if not r["spans"]]
+    types = Counter(training_label(s, "xlmr") or s["label"] for r in every for s in r["spans"])
+    styles = Counter(r["ext"]["variety"] for r in every)
+    src = Counter(r["origin"]["dataset"] for r in every)
+    med = lambda rs: round(statistics.median(len(r["text"]) for r in rs))  # noqa: E731
+    both = sum(bool(r["spans"]) and bool(r["distractors"]) for r in every)
+    mixed = json.loads((data_root() / "splits" / "sri_lankan_mixed" / "manifest.json").read_text(encoding="utf-8"))["files"]
+    added = mixed["train.jsonl"]["records"] - len(recs["Train"])
+    top, low = types.most_common()[0], types.most_common()[-1]
+    tiles = "".join(f"<div class=tile><b>{n}</b>{t}</div>" for n, t in (
+        (f"{len(every):,}", "prompts in the dataset"), (f"{sum(types.values()):,}", "labelled personal values"),
+        (len(types), "types of personal data"), (len(styles), "language styles")))
+    split_rows = [[k, *(f"{n:,}" for n in (sum(bool(r["spans"]) for r in v), sum(not r["spans"] for r in v), len(v)))]
+                  for k, v in recs.items()] + [["Total", f"{len(pii):,}", f"{len(neg):,}", f"{len(every):,}"]]
+    body = f"""<div class=row>{tiles}</div>
+<div class=row><div><h2>Personal data types</h2><p class=note>Number of labelled values, all splits</p>{bars([(TYPES[k], n) for k, n in types.most_common()])}</div>
+<div><h2>Language styles</h2><p class=note>Number of prompts, all splits</p>{bars([(STYLES[k], n) for k, n in styles.most_common()], 290)}
+<h2 style="margin-top:26px">Data splits</h2>{table(["Split", "With personal data", "Look-alike numbers only", "Total"], split_rows, {1, 2, 3}, {3})}</div></div>
+<div class=row><div><h2>Prompt length: with personal data</h2><p class=note>Characters per prompt, share of {len(pii):,} prompts. Median {med(pii)}</p>{histogram([len(r["text"]) for r in pii])}</div>
+<div><h2>Prompt length: look-alike numbers only</h2><p class=note>Characters per prompt, share of {len(neg):,} prompts. Median {med(neg)}</p>{histogram([len(r["text"]) for r in neg])}</div></div>
+<div class=row><div><h2>Where the text comes from</h2>{table(["Public source", "Prompts"], [[SOURCES[k], f"{n:,}"] for k, n in src.most_common()], {1})}</div>
+<div><h2>What the analysis showed</h2><ul>
+<li><b>Style gap:</b> prompts with personal data are about {med(pii) / med(neg):.0f} times longer, and {"no prompt had" if not both else f"only {both} prompts had"} both personal data and a look-alike number. The first model learned this as a shortcut, so {added:,} mixed prompts were added to train.</li>
+<li><b>Class imbalance:</b> {TYPES[top[0]].lower()}s appear {top[1] / low[1]:.0f} times more often than {TYPES[low[0]]}es, so every type is scored on its own and macro F1 is reported too.</li>
+<li><b>Several values per prompt:</b> {statistics.mean(len(r["spans"]) for r in pii):.1f} on average in prompts with personal data.</li>
+</ul></div></div>"""
+    return page("Dataset analysis (EDA)", TITLE, body,
+                "The labelled personal values are synthetic and generated in code. A look-alike number is harmless but shaped like personal data, "
+                "for example a tracking number that looks like a phone number.")
+
+
+def preprocessing() -> str:
+    status = Counter(r["validation"]["status"] for p in (data_root() / "validated" / "sri_lankan").rglob("*.jsonl")
+                     if not p.name.endswith("rejected.jsonl") for r in iter_jsonl(p))
+    failed, checked = status["auto_failed"], sum(status.values())
+    removed = sum(bool(x.strip()) and not x.startswith("#")
+                  for x in (REPO_ROOT / "configs" / "excluded_sources.txt").read_text(encoding="utf-8").splitlines())
+    mixed = json.loads((data_root() / "splits" / "sri_lankan_mixed" / "manifest.json").read_text(encoding="utf-8"))["files"]
+    train = json.loads((data_root() / "splits" / "sri_lankan" / "manifest.json").read_text(encoding="utf-8"))["files"]["train.jsonl"]["records"]
+    a = [["1", "Label mapping", "The source datasets use different label names. All are mapped to one set of 14 types.", "One consistent target"],
+         ["2", "Unicode normalisation (NFC)", "The same Sinhala or Tamil letter can be stored in several ways. All text is stored in one form; joiners needed for Sinhala letters are kept.", "Same word, same characters"],
+         ["3", "Masking and translation", "Personal values become placeholders such as {PHONE_1}. The text is translated to Sinhala or Tamil, and part of it is code-mixed or romanised.", "Labelled source values are replaced before translation"],
+         ["4", "Synthetic Sri Lankan values", "Placeholders are filled by code with valid NIC, phone, bank, name and address formats. The position of each value is saved.", "Exact labels with synthetic values"],
+         ["5", "Quality checks", f"Format of NIC, phone, email, card and bank values, correct script, level of code-mixing, leftover placeholders, duplicate text. {failed:,} of {checked:,} records failed and were left out. A person has checked {status['human_verified']} of the rest so far.", "Remove broken records"],
+         ["6", "Privacy clean-up", f"{removed} source records with real-looking identifiers were removed.", "Ethics"],
+         ["7", "Hard negatives and mixed prompts", f"Harmless look-alike numbers were added. {mixed['train.jsonl']['records'] - train:,} extra train prompts hold personal data, a look-alike, both or neither.", "Learn from context, not from number shape"],
+         ["8", "Grouped train / validate / test split", "All versions of one source text stay in the same split. Look-alike sentences in validate and test are worded differently from train.", "Avoid data leakage"]]
+    b = [["9", "Sub-word tokenisation", "XLM-RoBERTa's own SentencePiece tokenizer.", "Handles Sinhala, Tamil and English together"],
+         ["10", "BIO token labels", "Every sub-word is tagged B- (begins), I- (inside) or O (outside): 12 types, 25 classes.", "Endings are often joined to a value in Sinhala and Tamil"],
+         ["11", "Sliding windows", f"Long prompts are cut into windows of {MAX_LEN} tokens that overlap by {STRIDE}.", "Nothing at the end of a long prompt is lost"],
+         ["12", "Padding and attention mask", "Prompts in one batch are padded to the same length, and the padding is ignored.", "Batch training"]]
+    c = [["Lower-casing", "Capital letters matter in names, passwords and NIC endings (V / X)"],
+         ["Removing punctuation or numbers", "Emails, phone numbers and dates are made of them"],
+         ["Stop-word removal, stemming", "Words such as \"my number is\" are the context the model needs"]]
+    body = f"""<div class=row><div><h2>Building the dataset</h2>{table(["", "Step", "What was done", "Why"], a)}</div></div>
+<div class=row><div><h2>Preparing the model input (XLM-RoBERTa)</h2>{table(["", "Step", "What was done", "Why"], b)}</div></div>
+<div class=row><div><h2>Common steps we did not use, on purpose</h2>{table(["Step", "Reason"], c)}</div></div>"""
+    return page("Preprocessing methods", TITLE, body,
+                "The regex layer has its own clean-up: Sinhala and Tamil digits, full-width characters, unusual spaces and dashes, and invisible characters are converted before matching.")
+
+
+def results() -> str:
+    folder = data_root() / "results"
+    load = lambda n: json.loads((folder / n).read_text(encoding="utf-8"))  # noqa: E731
+    old, new = load("ner/xlmr_b_validate.json"), load("ner/xlmr_b2_validate.json")
+    oldm, newm = load("ner/xlmr_b_validate_mixed.json"), load("ner/xlmr_b2_validate_mixed.json")
+    rx = load("l1_regex_v2_validate.json")["hard_negatives"]
+    from ..detect.regex_engine import detect
+    looks = [any(x.start < d["end"] and d["start"] < x.end for x in detect(r["text"]))
+             for r in iter_jsonl(data_root() / "splits" / "sri_lankan_mixed" / "validate_mixed.jsonl") for d in r["distractors"]]
+    rate = lambda k, n: f"{100 * k / n:.1f}% <span style='color:#666;font-weight:400'>({k} of {n})</span>"  # noqa: E731
+    neg = lambda r: rate(r["hard_negatives"]["with_detection"], r["hard_negatives"]["records"])  # noqa: E731
+    mix = lambda r: rate(r["mixed"]["flagged"], r["mixed"]["lookalikes"])  # noqa: E731
+    f = lambda x: f"{x:.3f}"  # noqa: E731
+    compare = [["Regex rules only", "not comparable *", "not comparable *", rate(rx["with_detection"], sum(int(v.split("/")[1]) for v in rx["by_kind"].values())), rate(sum(looks), len(looks))],
+               ["XLM-RoBERTa, first version", f(old["micro"]["f1"]), f(oldm["micro"]["f1"]), neg(old), mix(oldm)],
+               ["XLM-RoBERTa, trained with mixed prompts", f(new["micro"]["f1"]), f(newm["micro"]["f1"]), neg(new), mix(newm)]]
+    rows = [[TYPES[k], f"{v['tp'] + v['fn']:,}", f(v["precision"]), f(v["recall"]), f(v["f1"]), f(newm["by_type"][k]["f1"])]
+            for k, v in sorted(new["by_type"].items(), key=lambda x: -x[1]["f1"])]
+    rows.append(["All types together (micro)", f"{new['micro']['tp'] + new['micro']['fn']:,}", *(f(new["micro"][x]) for x in ("precision", "recall", "f1")), f(newm["micro"]["f1"])])
+    rows.append(["Average over types (macro F1)", "", "", "", f(new["macro_f1"]), f(newm["macro_f1"])])
+    style = [[STYLES[k], f(v["f1"]), f(newm["by_variety"][k]["f1"])] for k, v in sorted(new["by_variety"].items(), key=lambda x: -x[1]["f1"])]
+    setup = json.loads((data_root() / "models" / "xlmr_b2" / "training.json").read_text(encoding="utf-8"))
+    cfg = setup["config"]
+    info = [["Base model", "XLM-RoBERTa base"], ["Stage A", "English PII data, 1 epoch"],
+            ["Stage B", f"Sri Lankan data, {setup['train_records']:,} prompts, {cfg['epochs']} epochs"],
+            ["Settings", f"batch {cfg['batch_size']}, learning rate {cfg['lr']:g}"], ["Hardware", "Google Colab, T4 GPU"]]
+    body = f"""<div class=row><div><h2>Model comparison</h2>{table(["Model", "F1, validate", "F1, mixed validate", "False alarms: look-alike alone", "False alarms: mixed prompts"], compare, {1, 2, 3, 4}, {2})}
+<p class=note style="margin-top:10px">False alarm = a harmless look-alike number marked as personal data (lower is better). * The regex layer covers only the types with a fixed format, such as NIC, phone and email.</p></div></div>
+<div class=row><div style="flex:1.45"><h2>Results per type, trained with mixed prompts</h2>{table(["Personal data type", "Values", "Precision", "Recall", "F1", "F1, mixed"], rows, {1, 2, 3, 4, 5}, {len(rows) - 2, len(rows) - 1})}</div>
+<div><h2>Results per language style</h2>{table(["Language style", "F1", "F1, mixed"], style, {1, 2})}
+<h2 style="margin-top:28px">Training setup</h2>{table(["", ""], info).replace("<tr><th></th><th></th></tr>", "")}</div></div>"""
+    return page("XLM-RoBERTa results on the validate set", TITLE, body,
+                f"Validate: {new['records']:,} prompts. Mixed validate: {newm['records']:,} extra prompts with personal data, a look-alike number, both or neither. "
+                "A value counts as correct only if its start, end and type are all exact. These are validate results, so slightly optimistic: "
+                "the best epoch was chosen on this data. The test set is not scored yet.")
+
+
+def main() -> int:
+    out = data_root() / "results" / "report"
+    out.mkdir(parents=True, exist_ok=True)
+    for name, build in (("1_eda", eda), ("2_preprocessing", preprocessing), ("3_results", results)):
+        Path(out / f"{name}.html").write_text(build(), encoding="utf-8")
+        print(out / f"{name}.html")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

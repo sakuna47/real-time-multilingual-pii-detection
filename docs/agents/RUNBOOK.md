@@ -59,6 +59,13 @@ py -m src.ner.pack                                                         # -> 
 py -m src.ner.train --out data/models/smoke --limit 160 --epochs 2 --batch-size 8 --max-len 256   # code check on CPU
 py -m src.validate.find_names --dry-run                        # missing PERSON labels: size and highest cost, no model
 py -m src.validate.find_names --splits validate --limit 60     # PAID trial (about $0.01); read known_names_found first
+py -m src.validate.names_review validate test                  # pages to accept or reject the suggested names
+py -m src.validate.names_apply --dry-run                       # add the reviewed names to data/validated (then without --dry-run)
+py -m src.pii_data.split data/validated/sri_lankan --out data/splits/sri_lankan   # 1. always followed by 2 and 3
+py -m src.pii_data.near_copies data/splits/sri_lankan --drop   # 2. near copies of validate/test leave train
+py -m src.sl_gen.mixed                                         # 3. rebuild the mixed prompts, then src.pii_data.leakage --gate
+py -m src.ner.errors data/splits/sri_lankan/dev.jsonl data/results/ner/predictions/xlmr_b2_validate.jsonl   # why it is wrong
+py -m src.ner.report        # EDA, preprocessing and results pages -> data/results/report/ (needs xlmr_b2 scores)
 py -m src.ner.shortcut <model dir> data/splits/sri_lankan/dev.jsonl --test lookalike_in_pii   # also: pii_in_lookalike, controls
 py -m src.ner.predict <model dir> --text "..."
 ```
