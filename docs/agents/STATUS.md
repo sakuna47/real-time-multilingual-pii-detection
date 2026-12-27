@@ -368,9 +368,17 @@ All 14 types, exact spans. XLM-R alone uses limit 0.9 and cannot find cards or v
 - `cues.py` has a new list "password"; its two Sinhala/Tamil words (මුරපද, கடவுச்சொ) occur in train, `needs_review` by the user.
 - Results: `data/results/merge_xlmr_b3.json`. The supervisor pages do not show the merger yet.
 
+## Test set review prepared, 2026-12-27
+
+- `data/review/test/review_sinhala.html` (150 prompts, reviewer a1) and `review_tamil.html` (150, a2; no AI4Privacy prompts, because the page may go
+  to another person). Every type is in at least 12 of the 300 prompts. Pages checked in a browser; import tried on a copy of the data.
+- **Waiting for:** the user and a Tamil speaker to do the pages and export `labels_<page>_<code>.json`.
+- Then: `label_apply` report -> `--write` -> rebuild only the test files (test and test_mixed; train and validate must stay as `xlmr_b3` saw them)
+  -> leakage gates -> freeze -> score regex, XLM-R and merger once, on the whole test set and on the checked part.
+
 ## Immediate next steps (in order)
 
-Next (2026-12-27): review and freeze the test split, including `test_mixed`, then score it once. After that or in parallel: baselines (Presidio,
+Next (2026-12-27): finish the test review above, freeze the test split, including `test_mixed`, then score it once. After that or in parallel: baselines (Presidio,
 spaCy, GLiNER), warnings (L3), FastAPI backend. The lines below are older.
 
 Next (2026-12-15): XLM-R code is ready (`src/ner`, notebook 04), **not trained yet**: run the notebook on a Colab GPU.
