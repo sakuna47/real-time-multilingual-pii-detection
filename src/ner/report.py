@@ -18,8 +18,11 @@ from pathlib import Path
 from ..common.paths import REPO_ROOT, data_root
 from ..pii_data.record import iter_jsonl, training_label
 from .data import MAX_LEN, STRIDE
+from .errors import load_predictions
+from .predict import score
 
 TITLE = "Real-Time PII Detection and Masking in AI Prompts for Sri Lankan Users"
+MIN_SCORE = 0.9      # tried on validate only; the merger will set the final limit
 SPLITS = {"Train": "train", "Validate": "dev", "Test": "test"}
 STYLES = {"si": "Sinhala", "ta": "Tamil", "si-en": "Sinhala + English", "ta-en": "Tamil + English",
           "si-rom": "Singlish (Sinhala in English letters)", "ta-rom": "Tanglish (Tamil in English letters)"}
@@ -85,6 +88,7 @@ def eda() -> str:
     both = sum(bool(r["spans"]) and bool(r["distractors"]) for r in every)
     mixed = json.loads((data_root() / "splits" / "sri_lankan_mixed" / "manifest.json").read_text(encoding="utf-8"))["files"]
     added = mixed["train.jsonl"]["records"] - len(recs["Train"])
+    named = sum("found_name" in (s.get("source_labels") or []) for r in every for s in r["spans"])
     top, low = types.most_common()[0], types.most_common()[-1]
     tiles = "".join(f"<div class=tile><b>{n}</b>{t}</div>" for n, t in (
         (f"{len(every):,}", "prompts in the dataset"), (f"{sum(types.values()):,}", "labelled personal values"),
@@ -104,7 +108,7 @@ def eda() -> str:
 <li><b>Several values per prompt:</b> {statistics.mean(len(r["spans"]) for r in pii):.1f} on average in prompts with personal data.</li>
 </ul></div></div>"""
     return page("Dataset analysis (EDA)", TITLE, body,
-                "The labelled personal values are synthetic and generated in code. A look-alike number is harmless but shaped like personal data, "
+                f"The labelled personal values are synthetic and generated in code, except {named:,} names that were already in the source texts. A look-alike number is harmless but shaped like personal data, "
                 "for example a tracking number that looks like a phone number.")
 
 
@@ -116,6 +120,9 @@ def preprocessing() -> str:
                   for x in (REPO_ROOT / "configs" / "excluded_sources.txt").read_text(encoding="utf-8").splitlines())
     mixed = json.loads((data_root() / "splits" / "sri_lankan_mixed" / "manifest.json").read_text(encoding="utf-8"))["files"]
     train = json.loads((data_root() / "splits" / "sri_lankan" / "manifest.json").read_text(encoding="utf-8"))["files"]["train.jsonl"]["records"]
+    folder = data_root() / "splits" / "sri_lankan"
+    near = json.loads((folder / "near_copies.json").read_text(encoding="utf-8"))["near_copies_in_train"]
+    named = sum("found_name" in (s.get("source_labels") or []) for f in SPLITS.values() for r in iter_jsonl(folder / f"{f}.jsonl") for s in r["spans"])
     a = [["1", "Label mapping", "The source datasets use different label names. All are mapped to one set of 14 types.", "One consistent target"],
          ["2", "Unicode normalisation (NFC)", "The same Sinhala or Tamil letter can be stored in several ways. All text is stored in one form; joiners needed for Sinhala letters are kept.", "Same word, same characters"],
          ["3", "Masking and translation", "Personal values become placeholders such as {PHONE_1}. The text is translated to Sinhala or Tamil, and part of it is code-mixed or romanised.", "Labelled source values are replaced before translation"],
@@ -123,11 +130,13 @@ def preprocessing() -> str:
          ["5", "Quality checks", f"Format of NIC, phone, email, card and bank values, correct script, level of code-mixing, leftover placeholders, duplicate text. {failed:,} of {checked:,} records failed and were left out. A person has checked {status['human_verified']} of the rest so far.", "Remove broken records"],
          ["6", "Privacy clean-up", f"{removed} source records with real-looking identifiers were removed.", "Ethics"],
          ["7", "Hard negatives and mixed prompts", f"Harmless look-alike numbers were added. {mixed['train.jsonl']['records'] - train:,} extra train prompts hold personal data, a look-alike, both or neither.", "Learn from context, not from number shape"],
-         ["8", "Grouped train / validate / test split", "All versions of one source text stay in the same split. Look-alike sentences in validate and test are worded differently from train.", "Avoid data leakage"]]
-    b = [["9", "Sub-word tokenisation", "XLM-RoBERTa's own SentencePiece tokenizer.", "Handles Sinhala, Tamil and English together"],
-         ["10", "BIO token labels", "Every sub-word is tagged B- (begins), I- (inside) or O (outside): 12 types, 25 classes.", "Endings are often joined to a value in Sinhala and Tamil"],
-         ["11", "Sliding windows", f"Long prompts are cut into windows of {MAX_LEN} tokens that overlap by {STRIDE}.", "Nothing at the end of a long prompt is lost"],
-         ["12", "Padding and attention mask", "Prompts in one batch are padded to the same length, and the padding is ignored.", "Batch training"]]
+         ["8", "Grouped train / validate / test split", "All versions of one source text stay in the same split. Look-alike sentences in validate and test are worded differently from train.", "Avoid data leakage"],
+         ["9", "Missing names", f"An LLM listed possible unlabelled names. After rules and a manual check of the doubtful ones, {named:,} names were labelled.", "A missing label teaches the model to ignore a name"],
+         ["10", "Near copies", f"{near:,} train prompts worded almost like a validate or test prompt were removed.", "Avoid data leakage"]]
+    b = [["11", "Sub-word tokenisation", "XLM-RoBERTa's own SentencePiece tokenizer.", "Handles Sinhala, Tamil and English together"],
+         ["12", "BIO token labels", "Every sub-word is tagged B- (begins), I- (inside) or O (outside): 12 types, 25 classes.", "Endings are often joined to a value in Sinhala and Tamil"],
+         ["13", "Sliding windows", f"Long prompts are cut into windows of {MAX_LEN} tokens that overlap by {STRIDE}.", "Nothing at the end of a long prompt is lost"],
+         ["14", "Padding and attention mask", "Prompts in one batch are padded to the same length, and the padding is ignored.", "Batch training"]]
     c = [["Lower-casing", "Capital letters matter in names, passwords and NIC endings (V / X)"],
          ["Removing punctuation or numbers", "Emails, phone numbers and dates are made of them"],
          ["Stop-word removal, stemming", "Words such as \"my number is\" are the context the model needs"]]
@@ -141,38 +150,50 @@ def preprocessing() -> str:
 def results() -> str:
     folder = data_root() / "results"
     load = lambda n: json.loads((folder / n).read_text(encoding="utf-8"))  # noqa: E731
-    old, new = load("ner/xlmr_b_validate.json"), load("ner/xlmr_b2_validate.json")
-    oldm, newm = load("ner/xlmr_b_validate_mixed.json"), load("ner/xlmr_b2_validate_mixed.json")
+    recs = {"validate": list(iter_jsonl(data_root() / "splits" / "sri_lankan" / "dev.jsonl")),
+            "validate_mixed": list(iter_jsonl(data_root() / "splits" / "sri_lankan_mixed" / "validate_mixed.jsonl"))}
+
+    def scored(model: str, split: str, limit: float) -> dict:
+        """Scores from saved predictions, keeping only answers the model is at least `limit` sure of."""
+        saved = load_predictions(folder / "ner" / "predictions" / f"{model}_{split}.jsonl")
+        got = score(recs[split], [[s for s in saved[r["id"]] if s["score"] >= limit] for r in recs[split]])
+        if not limit and got["micro"] != load(f"ner/{model}_{split}_names.json")["micro"]:
+            raise ValueError(f"{model}_{split}: saved predictions do not match the Colab score; predict again")
+        return got
+
+    runs = {(m, x): (scored(m, "validate", x), scored(m, "validate_mixed", x)) for m in ("xlmr_b2", "xlmr_b3") for x in (0, MIN_SCORE)}
+    new, newm = runs["xlmr_b3", MIN_SCORE]
     rx = load("l1_regex_v2_validate.json")["hard_negatives"]
     from ..detect.regex_engine import detect
     looks = [any(x.start < d["end"] and d["start"] < x.end for x in detect(r["text"]))
-             for r in iter_jsonl(data_root() / "splits" / "sri_lankan_mixed" / "validate_mixed.jsonl") for d in r["distractors"]]
+             for r in recs["validate_mixed"] for d in r["distractors"]]
     rate = lambda k, n: f"{100 * k / n:.1f}% <span style='color:#666;font-weight:400'>({k} of {n})</span>"  # noqa: E731
     neg = lambda r: rate(r["hard_negatives"]["with_detection"], r["hard_negatives"]["records"])  # noqa: E731
     mix = lambda r: rate(r["mixed"]["flagged"], r["mixed"]["lookalikes"])  # noqa: E731
     f = lambda x: f"{x:.3f}"  # noqa: E731
-    compare = [["Regex rules only", "not comparable *", "not comparable *", rate(rx["with_detection"], sum(int(v.split("/")[1]) for v in rx["by_kind"].values())), rate(sum(looks), len(looks))],
-               ["XLM-RoBERTa, first version", f(old["micro"]["f1"]), f(oldm["micro"]["f1"]), neg(old), mix(oldm)],
-               ["XLM-RoBERTa, trained with mixed prompts", f(new["micro"]["f1"]), f(newm["micro"]["f1"]), neg(new), mix(newm)]]
+    names = {"xlmr_b2": "XLM-RoBERTa, before the missing names were added", "xlmr_b3": "XLM-RoBERTa, trained on corrected names"}
+    compare = [["Regex rules only", *["n/a *"] * 4, rate(rx["with_detection"], sum(int(v.split("/")[1]) for v in rx["by_kind"].values())), rate(sum(looks), len(looks))]]
+    compare += [[names[m] + (f", score limit {x}" if x else ""), f(v["micro"]["precision"]), f(v["micro"]["recall"]), f(v["micro"]["f1"]),
+                 f(w["micro"]["f1"]), neg(v), mix(w)] for (m, x), (v, w) in runs.items()]
     rows = [[TYPES[k], f"{v['tp'] + v['fn']:,}", f(v["precision"]), f(v["recall"]), f(v["f1"]), f(newm["by_type"][k]["f1"])]
             for k, v in sorted(new["by_type"].items(), key=lambda x: -x[1]["f1"])]
     rows.append(["All types together (micro)", f"{new['micro']['tp'] + new['micro']['fn']:,}", *(f(new["micro"][x]) for x in ("precision", "recall", "f1")), f(newm["micro"]["f1"])])
     rows.append(["Average over types (macro F1)", "", "", "", f(new["macro_f1"]), f(newm["macro_f1"])])
     style = [[STYLES[k], f(v["f1"]), f(newm["by_variety"][k]["f1"])] for k, v in sorted(new["by_variety"].items(), key=lambda x: -x[1]["f1"])]
-    setup = json.loads((data_root() / "models" / "xlmr_b2" / "training.json").read_text(encoding="utf-8"))
+    setup = json.loads((data_root() / "models" / "xlmr_b3" / "training.json").read_text(encoding="utf-8"))
     cfg = setup["config"]
     info = [["Base model", "XLM-RoBERTa base"], ["Stage A", "English PII data, 1 epoch"],
             ["Stage B", f"Sri Lankan data, {setup['train_records']:,} prompts, {cfg['epochs']} epochs"],
             ["Settings", f"batch {cfg['batch_size']}, learning rate {cfg['lr']:g}"], ["Hardware", "Google Colab, T4 GPU"]]
-    body = f"""<div class=row><div><h2>Model comparison</h2>{table(["Model", "F1, validate", "F1, mixed validate", "False alarms: look-alike alone", "False alarms: mixed prompts"], compare, {1, 2, 3, 4}, {2})}
-<p class=note style="margin-top:10px">False alarm = a harmless look-alike number marked as personal data (lower is better). * The regex layer covers only the types with a fixed format, such as NIC, phone and email.</p></div></div>
-<div class=row><div style="flex:1.45"><h2>Results per type, trained with mixed prompts</h2>{table(["Personal data type", "Values", "Precision", "Recall", "F1", "F1, mixed"], rows, {1, 2, 3, 4, 5}, {len(rows) - 2, len(rows) - 1})}</div>
+    body = f"""<div class=row><div><h2>Model comparison</h2>{table(["Model", "Precision", "Recall", "F1", "F1, mixed", "False alarms: look-alike alone", "False alarms: mixed prompts"], compare, {1, 2, 3, 4, 5, 6}, {4})}
+<p class=note style="margin-top:10px">False alarm = a harmless look-alike number marked as personal data (lower is better). * Not comparable: the regex layer covers only the types with a fixed format, such as NIC, phone and email. Score limit: answers the model is less than {MIN_SCORE:.0%} sure of are dropped.</p></div></div>
+<div class=row><div style="flex:1.45"><h2>Results per type, corrected names with score limit {MIN_SCORE}</h2>{table(["Personal data type", "Values", "Precision", "Recall", "F1", "F1, mixed"], rows, {1, 2, 3, 4, 5}, {len(rows) - 2, len(rows) - 1})}</div>
 <div><h2>Results per language style</h2>{table(["Language style", "F1", "F1, mixed"], style, {1, 2})}
 <h2 style="margin-top:28px">Training setup</h2>{table(["", ""], info).replace("<tr><th></th><th></th></tr>", "")}</div></div>"""
     return page("XLM-RoBERTa results on the validate set", TITLE, body,
                 f"Validate: {new['records']:,} prompts. Mixed validate: {newm['records']:,} extra prompts with personal data, a look-alike number, both or neither. "
                 "A value counts as correct only if its start, end and type are all exact. These are validate results, so slightly optimistic: "
-                "the best epoch was chosen on this data. The test set is not scored yet.")
+                "the best epoch and the score limit were chosen on this data. The test set is not scored yet.")
 
 
 def main() -> int:

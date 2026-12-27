@@ -17,7 +17,7 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 8 | Stage 1 (~1,000 records, local) + human review | done |
 | 9 | Stage 2 on Colab (Nemotron + WildChat + Aya), merged locally | **done** — Sri Lankan dataset complete (see "Dataset assessment") |
 | 10 | Phase 2: AI4Privacy → v1 migration and translation through the same engine | not started |
-| 11 | Detector training (XLM-R stages A and B, GLiNER), learning curve | XLM-R stages A and B **trained** (validate micro F1 0.950); experiments, test score and GLiNER not started |
+| 11 | Detector training (XLM-R stages A and B, GLiNER), learning curve | XLM-R stages A and B **trained** (`xlmr_b3` with score limit 0.9: validate micro F1 0.958); experiments, test score and GLiNER not started |
 | 11a | L1 regex engine (`src/detect`, engine 2.0) | **done**, rebuilt after review, versions 1.0 and 2.0 both reported; cue words need native review |
 | 12 | Label set v2 (BANK_ACCOUNT, CREDIT_CARD, VEHICLE_NUMBER): code, tests, re-import, DeepSeek run, checks, splits | **done**; 1,974 v2 records **not human-reviewed yet** (sheet `data/review/v2_types.html`) |
 
@@ -311,7 +311,7 @@ Do not quote word accuracy alone: 93% of the words are not PII.
 
 ## Names added, near copies removed, ready for `xlmr_b3`, 2026-12-27 (user approved)
 
-- **1,071 names added** to 623 records in `data/validated` (`source_labels: ["found_name"]`), 1,070 of them in the splits. No text changed, no old label lost.
+- **1,071 names added** to 623 records in `data/validated` (`source_labels: ["found_name"]`), 943 of them in the final splits (127 were in near copies dropped from train, 1 in a rejected record). No text changed, no old label lost.
 - **18 prompts with a leftover placeholder** set to `auto_failed` (13 train, 1 validate, 4 test). `checks.py` now catches them.
 - **Near copies:** 587 train prompts dropped (347 look-alike prompts, 131 Nemotron, 89 WildChat, 17 AI4Privacy, 3 Aya; list in
   `data/splits/sri_lankan/near_copies.json`). They did not inflate the old score: `xlmr_b2` validate F1 is .947 on all prompts, .950 without them.
@@ -321,13 +321,37 @@ Do not quote word accuracy alone: 93% of the words are not PII.
 - **Baseline on the new validate:** `xlmr_b2` P .952 R .943 F1 .947, macro F1 .959, PERSON P .946 R .885 F1 .914, look-alikes 35/609. Scores from before
   this date use the old labels: do not compare them with `xlmr_b3`.
 - `data/export/ner_training.zip` rebuilt (26.0 MB, checked). Notebook 04 scores `xlmr_b2` again and trains `xlmr_b3`; score files end in `_names`.
-- Backup of the old splits and records: `data/backup_pre_names_20261227`. The supervisor report pages (`src/ner/report.py`) still show the old numbers.
+- Backup of the old splits and records: `data/backup_pre_names_20261227`.
 - **Next:** the user uploads the zip and trains `xlmr_b3` on Colab. A Tamil speaker should still check the Tamil name decisions.
+
+## `xlmr_b3` trained and compared, 2026-12-27
+
+Both models on the same corrected labels. False alarms = look-alike numbers flagged. Limit = answers below this score are dropped.
+
+| Model, limit | P | R | F1 | macro | PERSON R | False alarms | F1 mixed | False alarms mixed | Values missed completely |
+|---|---|---|---|---|---|---|---|---|---|
+| `xlmr_b2`, none | .952 | .943 | .947 | .959 | .885 | 35/609 | .959 | 31/740 | 186 |
+| `xlmr_b2`, 0.9 | .967 | .932 | .950 | .964 | .866 | 20/609 | .967 | 17/740 | 265 |
+| `xlmr_b3`, none | .934 | .960 | .947 | .949 | .937 | 78/609 | .945 | 121/740 | 76 |
+| **`xlmr_b3`, 0.9** | .962 | .955 | **.958** | .965 | .929 | 34/609 | .967 | 45/740 | 134 |
+
+- **Recommended: `xlmr_b3` with a score limit near 0.9** (user has not confirmed yet). Without a limit it is not better than `xlmr_b2`.
+  F1 gain over `xlmr_b2` at the same limit: +.003 to +.015 on validate (95% bootstrap by group); no difference on validate_mixed (-.008 to +.007).
+  A limit chosen on one half and scored on the other half gives .958 against .950, so the gain is not from tuning the limit.
+- **Where the gain comes from:** `xlmr_b2` was trained on the old labels, `xlmr_b3` is the same recipe on the corrected data. At limit 0.9 the added names are
+  found 70% against 30% (validate, 279 names). With those names left out of the scoring there is no gain: F1 .967 both on validate, .967 against .973
+  for `xlmr_b2` on validate_mixed. Report it as the effect of correcting the data, not as a better method.
+- The limit is **not in the detector code**: only `src/ner/report.py` uses it. Set it in the merger.
+- Weak spot of `xlmr_b3`: receipt and order numbers taken for bank accounts (BANK_ACCOUNT precision .862 at 0.9; .705 without a limit).
+  Possible causes, not proven: 347 look-alike prompts left train with the near copies, and chance (the false alarm rate jumps between epochs in both
+  runs; one seed each). Near copies did not explain the low rate of `xlmr_b2` (6.0% on prompts without a copy).
+- Files: `data/models/xlmr_b3`, `data/results/ner/*_names.json`, predictions of both models in `data/results/ner/predictions`.
+  Supervisor pages remade in `data/results/report`; the images with the old labels are in `before_names/`.
 
 ## Immediate next steps (in order)
 
-Next (2026-12-27): build the span merger (L1 + `xlmr_b2`)
-and tune it on validate and validate_mixed. In parallel: review and freeze the test split, including `test_mixed`. The lines below are older.
+Next (2026-12-27): when the user says so, build the span merger (L1 + `xlmr_b3`)
+and tune it, with the score limit, on validate and validate_mixed. In parallel: review and freeze the test split, including `test_mixed`. The lines below are older.
 
 Next (2026-12-15): XLM-R code is ready (`src/ner`, notebook 04), **not trained yet**: run the notebook on a Colab GPU.
 Also: native review of `src/detect/cues.py`; review and freeze the test split.
