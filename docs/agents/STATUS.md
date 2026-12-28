@@ -25,8 +25,8 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 13 | Human check of the test labels, freeze, one final test score | pages ready, **waiting for the speakers** |
 | 14 | Faster inference without a GPU (target p95 under 200 ms) | not started; p95 now 270 to 530 ms |
 | 15 | Explained warnings and masking (L3, `src/detect/warn.py` 1.0) | **done** in English; SHAP study (offline) and Sinhala/Tamil texts not started |
-| 16 | FastAPI backend (`backend/app.py`, API 1.0) | **done**, not yet used by an extension |
-| 16a | Chrome extension | **next** |
+| 16 | FastAPI backend (`backend/app.py`, API 1.0) | **done** |
+| 16a | Chrome extension (`chrome-extension/` 0.1.0, chatgpt.com only) | **done**, tested on test pages; the user reports that it works on the real ChatGPT |
 | 17 | User study; implicit PII (build it or name it as future work) | not started, not decided |
 
 ## Data that exists
@@ -439,12 +439,20 @@ All 14 types, exact spans. XLM-R alone uses limit 0.9 and cannot find cards or v
 - Running service against the detector called directly, 100 validate prompts: masked text and every value the same, 100 of 100.
 - Time on the PC, no GPU: detection median 158 ms, p95 342 ms; the service itself adds about 4 ms. Long texts: 2,000 characters 0.9 s, 5,000 2.0 s,
   20,000 (the limit) 7.9 s. The extension needs a "checking" sign for long texts.
-- Not tested: a call from a real extension.
+
+## Chrome extension, 2026-12-28
+
+- Warns before a message is sent: edit, mask the ticked values, or send as it is. See ARCHITECTURE for what it covers and what not.
+- `scripts/test_extension.mjs`: 18 of 18 in a real Chrome with the real service and model. chatgpt.com is answered by test pages with a text field
+  (as when not logged in, copied from the real page) and a rich-text box (as when logged in, **from memory, not checked against the real page**).
+- Seen on the real page, not logged in: a repeated Enter is accepted. The extension itself was not tried there: the page shows a bot check to
+  automated browsers, which must not be bypassed.
+- 2026-12-28: the user tried it on the real ChatGPT and reports that it works (not said: logged in or not, which buttons).
 
 ## Immediate next steps (in order)
 
-Next (2026-12-28, chosen by the user): **Chrome extension** (warn before sending: edit, mask or continue); the backend is done. In parallel: the native
-speakers check the test pages, then freeze `test` and `test_mixed` and score them once. After that: faster inference, user study.
+Next (2026-12-28, after the extension): faster inference (p95 under 200 ms). In parallel: the native
+speakers check the test pages, then freeze `test` and `test_mixed` and score them once. After that: user study.
 The lines below are older.
 
 **SHAP study: planned for later, offline, for the thesis (not started).**

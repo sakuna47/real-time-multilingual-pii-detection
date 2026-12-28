@@ -92,6 +92,24 @@ Loads `Detector` once and answers `GET /health` and `POST /detect` on 127.0.0.1:
 - Never logs text; errors name only the kind of error. No `/docs` page, because it loads code from the internet.
 - `complete: false` and a `note` when it runs with `--regex-only`. Without a model and without that flag it does not start.
 
+## Chrome extension (`chrome-extension/`, 0.1.0)
+
+| File | Job |
+|---|---|
+| `content.js` | Holds a message (Enter, send button, form submit: capture on window at document_start), asks for the check, masks, repeats the same action |
+| `dialog.js` | The warning, in a closed shadow root, built without HTML strings; only real clicks count |
+| `core.js` | Mask and text functions without page state; `read` maps a rich-text box to text and back |
+| `background.js` | The only part that talks to the service |
+| `popup.*` | Is the service running? |
+
+- Only permission: `http://127.0.0.1:8765`. Works on `https://chatgpt.com` only. Stores nothing.
+- **Never sends silently**: service off, text over 20,000 characters or an error -> the user decides. After masking it is only sent if the box holds
+  exactly the masked text (`replace`); otherwise the masked text is shown for copying.
+- An accepted text may go for 5 seconds, because one Enter can lead to a click and a submit.
+- Ticked at first: everything, except when only names, places or IP addresses were found (a famous name); then "Send as it is" is the main button.
+- Not covered: attached files (ChatGPT may turn a long paste into one), voice, images, editing an old message with Enter (its Send button is covered),
+  other languages of the ChatGPT page for buttons that are only known by the label "Send".
+
 ## Merger of L1 and L2 (`src/detect/merge.py`)
 
 `Detector.load("data/models/xlmr_b3")(text)` -> list of `Detection` over all 14 types, ordered, never overlapping, with `layer` ("L1", "L2",
@@ -141,5 +159,5 @@ disk and is copied to Drive every 5 minutes by `src/common/colab.py`).
 
 ## Tests
 
-`tests/test_*.py` (244 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
+`tests/test_*.py` (247 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
 translation engine, validation/splits/negatives, L1 regex engine. Run with the venv Python; pytest is not installed.
