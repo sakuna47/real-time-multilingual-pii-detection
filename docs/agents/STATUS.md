@@ -1,4 +1,4 @@
-# Status (last updated 2026-12-27)
+# Status (last updated 2026-12-28)
 
 Update this file whenever a meaningful step finishes. Numbers below are exact unless marked "estimate".
 
@@ -16,11 +16,17 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 7 | Checks, splits, hard negatives, review sheet export/import | done; **LLM judge not built** |
 | 8 | Stage 1 (~1,000 records, local) + human review | done |
 | 9 | Stage 2 on Colab (Nemotron + WildChat + Aya), merged locally | **done** — Sri Lankan dataset complete (see "Dataset assessment") |
-| 10 | Phase 2: AI4Privacy → v1 migration and translation through the same engine | not started |
-| 11 | Detector training (XLM-R stages A and B, GLiNER), learning curve | XLM-R stages A and B **trained** (`xlmr_b3` with score limit 0.9: validate micro F1 0.958); experiments, test score and GLiNER not started |
+| 10 | AI4Privacy: XLM-R stage A training data, and 937 prompts translated through the same engine (run 2) | done |
+| 11 | XLM-R training, stages A and B | **done**: `xlmr_b3` with score limit 0.9, validate F1 .958 on its 12 types. Learning curve and stage A ablation not started |
 | 11a | L1 regex engine (`src/detect`, engine 2.0) | **done**, rebuilt after review, versions 1.0 and 2.0 both reported; cue words need native review |
-| 11b | Merger of L1 and L2 (`src/detect/merge.py` 1.0) | **done**, tuned on validate; test not scored |
+| 11b | Merger of L1 and L2 (`src/detect/merge.py` 1.0) | **done**, tuned on validate: F1 .963, mixed .973; test not scored |
+| 11c | Comparison with Presidio, spaCy, GLiNER | **done on validate** (F1 .319, .105, .658); test after the freeze |
 | 12 | Label set v2 (BANK_ACCOUNT, CREDIT_CARD, VEHICLE_NUMBER): code, tests, re-import, DeepSeek run, checks, splits | **done**; 1,974 v2 records **not human-reviewed yet** (sheet `data/review/v2_types.html`) |
+| 13 | Human check of the test labels, freeze, one final test score | pages ready, **waiting for the speakers** |
+| 14 | Faster inference without a GPU (target p95 under 200 ms) | not started; p95 now 270 to 530 ms |
+| 15 | Explained warnings (L3) | not started; the layers already return a reason and a score |
+| 16 | FastAPI backend, Chrome extension | not started |
+| 17 | User study; implicit PII (build it or name it as future work) | not started, not decided |
 
 ## Data that exists
 
@@ -387,22 +393,40 @@ All 14 types, exact spans. XLM-R alone uses limit 0.9 and cannot find cards or v
 - **No kappa exists yet.** Waiting for `labels_agreement_<language>_<code>.json`. There is one outside speaker per language, so for now this gives
   person against our labels; kappa between people needs a second person (the user could be `a1` for Sinhala).
 
-## Comparison with other tools, code ready 2026-12-27
+## Comparison with other tools, done on validate 2026-12-28
 
 - `src/detect/baselines.py`: Presidio (`en_core_web_lg`, Sri Lankan phone region added), spaCy `xx_ent_wiki_sm`, GLiNER `gliner_multi_pii-v1`
-  (zero-shot, long prompts split). Score limits from 500 train prompts; exact and overlap scores; validate and validate_mixed only.
-- Installed 2026-12-28 in `.venv-baselines`; GLiNER model in `data/cache/hf` (`HF_HOME`). The spaCy models must be **3.8.0**: a first run used 3.7
-  models, its answers are kept in `data/results/baselines/spacy_models_3.7/` and are not used.
-- NIC and other IDs count as one type in this comparison, for every system: Presidio finds old NICs but has no name for them.
-- **validate** (F1 exact / overlap / any type; clean prompts flagged): Presidio .319 / .362 / .462, 445 of 549; spaCy .105 / .139 / .223, 213 of 549;
-  our detector .963 / .979 / .980, 21 of 549. **validate_mixed** F1: Presidio .344, spaCy .100, ours .973. Presidio is good at emails, IPs and
-  phones; both tools take common Sinhala and Tamil words for names and places.
-- GLiNER is still running (three parts, `--part I/3`). A stopped run continues with the same command. Then: `compare`, and `latency` per tool alone.
+  (zero-shot, long prompts split). Score limits from 500 train prompts (GLiNER .7, the others 0). NIC and other IDs count as one type here.
+- Environment `.venv-baselines`, GLiNER model in `data/cache/hf` (`HF_HOME`). The spaCy models must be **3.8.0**; answers of a first run with 3.7
+  models are kept in `data/results/baselines/spacy_models_3.7/` and are not used.
+
+| validate, 2,303 prompts | F1 exact | F1 overlap | F1 any type | clean prompts flagged (549) | look-alikes flagged (609) | median ms | p95 ms |
+|---|---|---|---|---|---|---|---|
+| spaCy | .105 | .139 | .223 | 213 | 0 | 4 | 9 |
+| Presidio | .319 | .362 | .462 | 445 | 428 | 11 | 32 |
+| GLiNER | .658 | .744 | .776 | 136 | 30 | 446 | 1,784 |
+| our regex layer alone | .494 | .494 | .494 | 147 | 165 | | |
+| our detector | **.963** | **.979** | **.980** | **21** | **11** | 131 | 531 |
+
+- validate_mixed, F1 exact: spaCy .100, Presidio .344, GLiNER .673, ours .973.
+- GLiNER takes "I" and "my" (මම, நான், mama) and job words for names; weak on ADDRESS (.36) and LOCATION (.28). The limit .7 is also the best one on
+  validate, and prompts that needed no splitting reach only .760 overlap, so the setup does not explain the gap.
+- **GLiNER on top of our detector makes it worse:** F1 .963 -> .955 at limit .99, .871 at .7; recall rises by .0025 to .005.
+- **Speed (PC, no GPU, 60 validate prompts, plugged in):** our p95 of 531 ms is over the 200 ms target (another sample gave 270). Open: faster CPU inference.
+- Say in the thesis: the tools were not made for Sinhala or Tamil, and our model was trained on data of the same kind as validate.
+- Not done: the same comparison on the test split, once, after the freeze.
+
+## Overfitting check, 2026-12-28
+
+- Full detector on 300 random prompts each: train F1 .990 (95% range .982 to .997), validate .961 (.944 to .975). Gap about 3 points.
+- XLM-R alone during training (validate and validate_mixed together, no score limit): .938, .934, .932, .943, .946. Look-alikes flagged rose from
+  4% to 13% over the epochs; the score limit and the merger correct this (11 of 609 now).
+- No generated test value occurs in train. Limits were tuned on validate, so its score may be slightly too good; real users' prompts are untested.
 
 ## Immediate next steps (in order)
 
-Next (2026-12-27): finish the test review above, freeze the test split, including `test_mixed`, then score it once. After that or in parallel: baselines (Presidio,
-spaCy, GLiNER), warnings (L3), FastAPI backend. The lines below are older.
+Next (2026-12-27): finish the test review above, freeze the test split, including `test_mixed`, then score it once. After that or in parallel: faster inference,
+warnings (L3), FastAPI backend. The lines below are older.
 
 Next (2026-12-15): XLM-R code is ready (`src/ner`, notebook 04), **not trained yet**: run the notebook on a Colab GPU.
 Also: native review of `src/detect/cues.py`; review and freeze the test split.

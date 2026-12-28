@@ -59,6 +59,7 @@ Settled with the user. Each has a reason; do not change one without asking the u
 | 2026-12-28 | For agreement, native speakers label 50 test prompts per language **alone, on a page without labels** (user's wish). Reported: Cohen's kappa per word with a 95% interval, and F1 between people | People who correct the same pre-filled labels agree with them, and so with each other, which makes kappa too high. Most words are "none", so kappa needs the F1 next to it |
 | 2026-12-28 | In the review import the **person's answer always decides**; labels worked out from the AI-made lists are only shown for comparison | Otherwise 12 prompts would carry an AI-based label under the name of a human check |
 | 2026-12-28 | Comparison with other tools: score limits chosen on train, NIC and other IDs count as one type for all systems, exact and overlap and any-type scores | Presidio finds old NICs but has no such type; the tools cut names and addresses differently. Without this the comparison would look better for us than it is |
+| 2026-12-28 | GLiNER stays a baseline and is **not** added to the detector | The rule of 2026-11-21 was: only if it adds recall and p95 stays under 200 ms. It adds at most .005 recall, lowers F1 at every limit tried, and needs 1,784 ms at p95 |
 
 ## Planned but not built
 
