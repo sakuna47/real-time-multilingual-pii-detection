@@ -15,11 +15,10 @@ Read this file first, then the documents it points to before changing anything.
 
 Final-year project: a real-time, explainable PII detector for prompts sent to AI chatbots, with Sri Lankan
 PII (NIC numbers, +94 phones, local names and addresses) in Sinhala, Tamil, English and code-mixed text
-(Singlish, Tanglish). This repository currently contains the **dataset pipeline** and the first two detector layers (L1 regex, `src/detect`; L2 XLM-R, `src/ner`). The pipeline
+(Singlish, Tanglish). This repository currently contains the **dataset pipeline**, the detector (L1 regex, merger and warnings in `src/detect`; L2 XLM-R in `src/ner`) and the local FastAPI service (`backend`). The pipeline
 builds a Sri Lankan Sinhala/Tamil PII dataset by translating and localising existing English PII datasets
 with an LLM, filling placeholders with synthetic Sri Lankan values generated in code, validating, and
-having a human review samples. Detector training (XLM-R, GLiNER), the FastAPI backend and the Chrome
-extension come later (see README).
+having a human review samples. The Chrome extension comes next (see README).
 
 ## Repository map
 
@@ -40,6 +39,7 @@ src/sl_gen/               NIC/phone/persona/value generators, resources builder,
 src/translate/            placeholder-translation engine + translator benchmark
 src/detect/               L1 regex engine (NIC, phone, email, IP, card, plate), cue words, merger of L1 and L2 (merge.py), warnings and masking (warn.py), evaluation, comparison with Presidio/spaCy/GLiNER (baselines.py)
 src/ner/                  L2 XLM-R detector: token labels, stage A data, training, scoring, Colab pack
+backend/app.py            local detection service (FastAPI, 127.0.0.1 only) for the Chrome extension
 src/validate/             deterministic checks, review sheet export/import, finder of missing names, test-set label review, agreement of native speakers (agreement.py)
 notebooks/03_sl_dataset.ipynb   Colab runner for the dataset (outputs to Google Drive)
 notebooks/04_xlmr_training.ipynb   Colab GPU training of XLM-R
@@ -57,7 +57,7 @@ Windows PC, Python 3.14 in a virtualenv. Always use the venv interpreter:
 .venv/Scripts/python.exe -m pip install -r requirements.txt
 ```
 
-Run every test suite (228 tests, all offline, no keys needed) before committing:
+Run every test suite (244 tests, all offline, no keys needed) before committing:
 
 ```bash
 for t in tests/test_*.py; do .venv/Scripts/python.exe "$t" | tail -1; done

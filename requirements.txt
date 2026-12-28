@@ -4,6 +4,10 @@ pandas>=2.0
 pyarrow>=14.0
 python-dotenv>=1.0
 
+# Detection service (backend/)
+fastapi>=0.169
+uvicorn>=0.58
+
 # LLM providers (imported lazily; only needed for live calls)
 google-genai>=1.0        # Gemini
 openai>=1.40             # OpenRouter and DeepSeek (OpenAI-compatible APIs)

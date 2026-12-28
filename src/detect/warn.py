@@ -157,19 +157,27 @@ def warn(found: list[Detection], personal: bool = False) -> dict:
             "summary": f"Your message {'seems to contain' if any(i['sure'] for i in items) else 'may contain'} {names}.", "items": items}
 
 
-def mask(text: str, found: list[Detection], keep: set[int] = frozenset()) -> tuple[str, dict[str, str]]:
-    """(masked text, {mask: value}). The same value gets the same mask. `keep` = start positions the user wants to leave as they are.
-    The second part is personal data: it stays on the user's PC."""
-    names, count, values, out, last = {}, {}, {}, [], 0
+def tags(text: str, found: list[Detection]) -> dict[int, str]:
+    """{start: mask} for every detection, such as {10: "[NAME_1]"}. The same value gets the same mask."""
+    names, count, out = {}, {}, {}
     for d in sorted(found, key=lambda d: d.start):
-        if d.start in keep:
-            continue
         key, word = _same(d), TYPES[kind_of(d)][2]
         while key not in names:
             count[word] = count.get(word, 0) + 1
             if (tag := f"[{word}_{count[word]}]") not in text:              # the user may have typed "[NAME_1]"
-                names[key], values[tag] = tag, d.value
-        out += [text[last:d.start], names[key]]
+                names[key] = tag
+        out[d.start] = names[key]
+    return out
+
+
+def mask(text: str, found: list[Detection], keep: set[int] = frozenset()) -> tuple[str, dict[str, str]]:
+    """(masked text, {mask: value}). `keep` = start positions the user wants to leave as they are.
+    The second part is personal data: it stays on the user's PC."""
+    hide = sorted((d for d in found if d.start not in keep), key=lambda d: d.start)
+    names, values, out, last = tags(text, hide), {}, [], 0
+    for d in hide:
+        values.setdefault(names[d.start], d.value)
+        out += [text[last:d.start], names[d.start]]
         last = d.end
     return "".join([*out, text[last:]]), values
 

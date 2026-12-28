@@ -63,6 +63,8 @@ Settled with the user. Each has a reason; do not change one without asking the u
 | 2026-12-28 | Live warnings explain with the **matched rule, the model's type and its score**; SHAP is used **offline** for the thesis (user agreed) | SHAP runs the model hundreds of times per prompt (one run is about 131 ms on the PC). SHAP shows what moved the model, not that the answer is right |
 | 2026-12-28 | Three warning levels: stop, careful, notice. A name or place alone is only a notice; a name with two or more of phone, email, address, date of birth is raised to stop | Too many strong warnings are clicked away. The levels are the agent's judgement: check them in the user study |
 | 2026-12-28 | "looks like" from a model score of .99, else "could be, but it is not certain" | On validate, model-only answers are right 97% from .99 and 61% below |
+| 2026-12-28 | The backend runs **on the user's own PC only** (127.0.0.1), never logs text, and answers browser extensions only, not websites | A tool that protects personal data must not send it anywhere. A website could otherwise use the service or load the PC |
+| 2026-12-28 | Without the model the service says `complete: false`; it does not quietly fall back to regex | "No personal data found" would be wrong when names and passwords were not checked |
 
 ## Planned but not built
 

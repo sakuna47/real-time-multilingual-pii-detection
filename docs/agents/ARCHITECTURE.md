@@ -81,6 +81,17 @@ Token classifier for the 12 `XLMR_LABELS` (BIO, 25 classes) on `FacebookAI/xlm-r
 - `errors.py` explains mistakes from saved predictions: wrong edges, wrong type, look-alike, not labelled; also word- and
   prompt-level accuracy and false-flag rate.
 
+## Detection service (`backend/app.py`, API 1.0)
+
+Loads `Detector` once and answers `GET /health` and `POST /detect` on 127.0.0.1:8765. The answer is `warn(...)` plus `items[].mask`, `masked`,
+`complete`, `note` and `ms`. The extension can mask only some values itself: replace `items[].spans` by `items[].mask`.
+- **Offsets are UTF-16 units of the text as typed** (`utf16`, `find`). The layers get NFC text; the offsets are brought back afterwards.
+- One detection at a time (lock): the tokenizer is not safe for two threads.
+- Refuses website origins (403), other host names (400) and more than 20,000 characters (413). A content script has the origin of the website, so
+  **the extension must call from its service worker**.
+- Never logs text; errors name only the kind of error. No `/docs` page, because it loads code from the internet.
+- `complete: false` and a `note` when it runs with `--regex-only`. Without a model and without that flag it does not start.
+
 ## Merger of L1 and L2 (`src/detect/merge.py`)
 
 `Detector.load("data/models/xlmr_b3")(text)` -> list of `Detection` over all 14 types, ordered, never overlapping, with `layer` ("L1", "L2",
@@ -130,5 +141,5 @@ disk and is copied to Drive every 5 minutes by `src/common/colab.py`).
 
 ## Tests
 
-`tests/test_*.py` (228 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
+`tests/test_*.py` (244 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
 translation engine, validation/splits/negatives, L1 regex engine. Run with the venv Python; pytest is not installed.

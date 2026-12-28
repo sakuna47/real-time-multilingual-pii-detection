@@ -25,7 +25,8 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 13 | Human check of the test labels, freeze, one final test score | pages ready, **waiting for the speakers** |
 | 14 | Faster inference without a GPU (target p95 under 200 ms) | not started; p95 now 270 to 530 ms |
 | 15 | Explained warnings and masking (L3, `src/detect/warn.py` 1.0) | **done** in English; SHAP study (offline) and Sinhala/Tamil texts not started |
-| 16 | FastAPI backend, Chrome extension | not started |
+| 16 | FastAPI backend (`backend/app.py`, API 1.0) | **done**, not yet used by an extension |
+| 16a | Chrome extension | **next** |
 | 17 | User study; implicit PII (build it or name it as future work) | not started, not decided |
 
 ## Data that exists
@@ -432,9 +433,17 @@ All 14 types, exact spans. XLM-R alone uses limit 0.9 and cannot find cards or v
 - Prompts with personal data: 902 stop, 508 careful, 319 notice, 25 without a warning.
 - Offsets are code points. **The backend must convert them for JavaScript**, which counts emojis as two.
 
+## Backend, 2026-12-28
+
+- `python -m backend.app`: see ARCHITECTURE. 16 tests in `tests/test_backend.py`. New packages: fastapi 0.169.1, uvicorn 0.58.0, starlette, opentelemetry-api (0.4 MB).
+- Running service against the detector called directly, 100 validate prompts: masked text and every value the same, 100 of 100.
+- Time on the PC, no GPU: detection median 158 ms, p95 342 ms; the service itself adds about 4 ms. Long texts: 2,000 characters 0.9 s, 5,000 2.0 s,
+  20,000 (the limit) 7.9 s. The extension needs a "checking" sign for long texts.
+- Not tested: a call from a real extension.
+
 ## Immediate next steps (in order)
 
-Next (2026-12-28, chosen by the user): **FastAPI backend** (runs on the user's own PC only), then the Chrome extension. In parallel: the native
+Next (2026-12-28, chosen by the user): **Chrome extension** (warn before sending: edit, mask or continue); the backend is done. In parallel: the native
 speakers check the test pages, then freeze `test` and `test_mixed` and score them once. After that: faster inference, user study.
 The lines below are older.
 
