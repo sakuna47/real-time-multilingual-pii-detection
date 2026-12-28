@@ -372,9 +372,32 @@ All 14 types, exact spans. XLM-R alone uses limit 0.9 and cannot find cards or v
 
 - `data/review/test/review_sinhala.html` (150 prompts, reviewer a1) and `review_tamil.html` (150, a2; no AI4Privacy prompts, because the page may go
   to another person). Every type is in at least 12 of the 300 prompts. Pages checked in a browser; import tried on a copy of the data.
-- **Waiting for:** the user and a Tamil speaker to do the pages and export `labels_<page>_<code>.json`.
+- Lists of 8 Tamil and 5 Sinhala corrections arrived (not the exports). Labels worked out from them are in `data/review/test/rulings.json` (12 prompts). They are
+  only compared with the people's answers in the report; **the person's answer always decides**. Nothing in the data has changed yet.
+- **Waiting for:** both exports `labels_<page>_<code>.json`. Both correction lists were made with an AI tool, so **no human check
+  has happened yet**, neither Sinhala nor Tamil. A person must read each page: the first 50 prompts at least (random order, even over the
+  three styles), all 150 at best. Do not write `human_verified` and do not claim a human review before that.
 - Then: `label_apply` report -> `--write` -> rebuild only the test files (test and test_mixed; train and validate must stay as `xlmr_b3` saw them)
   -> leakage gates -> freeze -> score regex, XLM-R and merger once, on the whole test set and on the checked part.
+
+## Agreement of native speakers prepared, 2026-12-28
+
+- `src/validate/agreement.py`; pages in `data/review/agreement/`: `sinhala_a1`, `sinhala_a3`, `tamil_a2`, `tamil_a4` (.html), the same 50 test prompts
+  per language, without labels or hints, no AI4Privacy text.
+- **No kappa exists yet.** Waiting for `labels_agreement_<language>_<code>.json`. There is one outside speaker per language, so for now this gives
+  person against our labels; kappa between people needs a second person (the user could be `a1` for Sinhala).
+
+## Comparison with other tools, code ready 2026-12-27
+
+- `src/detect/baselines.py`: Presidio (`en_core_web_lg`, Sri Lankan phone region added), spaCy `xx_ent_wiki_sm`, GLiNER `gliner_multi_pii-v1`
+  (zero-shot, long prompts split). Score limits from 500 train prompts; exact and overlap scores; validate and validate_mixed only.
+- Installed 2026-12-28 in `.venv-baselines`; GLiNER model in `data/cache/hf` (`HF_HOME`). The spaCy models must be **3.8.0**: a first run used 3.7
+  models, its answers are kept in `data/results/baselines/spacy_models_3.7/` and are not used.
+- NIC and other IDs count as one type in this comparison, for every system: Presidio finds old NICs but has no name for them.
+- **validate** (F1 exact / overlap / any type; clean prompts flagged): Presidio .319 / .362 / .462, 445 of 549; spaCy .105 / .139 / .223, 213 of 549;
+  our detector .963 / .979 / .980, 21 of 549. **validate_mixed** F1: Presidio .344, spaCy .100, ours .973. Presidio is good at emails, IPs and
+  phones; both tools take common Sinhala and Tamil words for names and places.
+- GLiNER is still running (three parts, `--part I/3`). A stopped run continues with the same command. Then: `compare`, and `latency` per tool alone.
 
 ## Immediate next steps (in order)
 

@@ -1,0 +1,11 @@
+# Only for src/detect/baselines.py. Install into its own environment (.venv-baselines), not into .venv.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu
+transformers==5.27.1
+spacy==3.8.21
+presidio-analyzer==2.2.366
+gliner==0.2.31
+protobuf==7.37.1            # GLiNER's tokenizer file needs it
+# spaCy models: the version must match spaCy (3.8)
+en_core_web_lg @ https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.8.0/en_core_web_lg-3.8.0-py3-none-any.whl
+xx_ent_wiki_sm @ https://github.com/explosion/spacy-models/releases/download/xx_ent_wiki_sm-3.8.0/xx_ent_wiki_sm-3.8.0-py3-none-any.whl
