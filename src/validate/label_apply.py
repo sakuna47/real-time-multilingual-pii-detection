@@ -10,6 +10,9 @@ between them is reported too, and the first file given decides.
 --write puts the person's labels into the records. "Labels are right" -> human_verified; "text is broken" -> human_rejected,
 so the splits leave the prompt out; "not sure" changes nothing. Everything is checked before the first file is written.
 Answers for a prompt whose text or labels changed after the page was made are refused.
+
+The person's answer always decides. data/review/test/rulings.json ({id: {fingerprint, labels, reason}}) holds labels that were worked out
+from lists made with an AI tool. They never change an answer: the report only lists the prompts where the person chose something else.
 """
 
 from __future__ import annotations
@@ -79,6 +82,25 @@ def check(answers: dict, records: dict[str, dict]) -> None:
         n = len(records[rid]["text"])
         if a["end"] not in ENDS or any(not 0 <= s < e <= n or t not in TYPES for s, e, t in a["labels"]):
             raise ValueError(f"{rid}: the answer is damaged")
+
+
+def check_rulings(rulings: dict, records: dict[str, dict]) -> None:
+    check({"records": {rid: {**x, "end": "ok"} for rid, x in rulings.items()}}, records)
+
+
+def against_rulings(answers: list[dict], rulings: dict) -> dict:
+    """Where a person's answer differs from the ruling. For information only: the answers stay as they are."""
+    differs, seen = [], set()
+    for a in answers:
+        for rid, x in a["records"].items():
+            if rid not in rulings:
+                continue
+            seen.add(rid)
+            rule = rulings[rid]
+            if x["end"] != "ok" or _set(x["labels"]) != _set(rule["labels"]):
+                differs.append({"id": rid, "annotator": a["annotator"], "end": x["end"], "person": x["labels"],
+                                "ruling": rule["labels"], "reason": rule["reason"]})
+    return {"answered": len(seen), "not_answered": sorted(set(rulings) - seen), "person_chose_otherwise": differs}
 
 
 def _set(labels: list) -> set:
@@ -173,7 +195,10 @@ def main(argv: list[str] | None = None) -> int:
     for a in answers:
         check(a, records)
     pairs = [x for i, a in enumerate(answers) for b in answers[i + 1:] if (x := agreement(a, b))]
-    report = {"date": utc_now(), "all": quality(answers, records), "agreement": pairs,
+    path = data_root() / "review" / "test" / "rulings.json"
+    rulings = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    check_rulings(rulings, records)
+    report = {"date": utc_now(), "all": quality(answers, records), "agreement": pairs, "rulings_for_information": against_rulings(answers, rulings),
               **{f"{a['sheet']}_{a['annotator']}": quality([a], records) for a in answers}}
     if args.write:
         report["written"] = write(data_root() / "validated" / "sri_lankan", answers, utc_now()[:10])

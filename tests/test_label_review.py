@@ -112,6 +112,19 @@ def test_write_corrects_verifies_and_rejects():
         assert fails(la.write, Path(d), [answer(rec(9), [])], "2026-12-27") and p.read_bytes() == before
 
 
+def test_rulings_never_change_a_persons_answer():
+    r, other = rec(0), rec(1)
+    rule = {r["id"]: {"fingerprint": lr.fingerprint(r), "labels": [[5, 10, "PERSON"]], "reason": "a rule"}}
+    raw = [answer(r, []), answer(other, [])]
+    before = copy.deepcopy(raw)
+    info = la.against_rulings(raw, rule)
+    assert raw == before and info["answered"] == 1
+    assert info["person_chose_otherwise"][0]["person"] == [] and info["person_chose_otherwise"][0]["ruling"] == [[5, 10, "PERSON"]]
+    assert not la.against_rulings([answer(r, [[5, 10, "PERSON"]])], rule)["person_chose_otherwise"]
+    assert la.against_rulings([answer(other, [])], rule)["not_answered"] == [r["id"]]
+    assert fails(la.check_rulings, {r["id"]: {**rule[r["id"]], "fingerprint": "old"}}, {r["id"]: r})
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in list(globals().items()):

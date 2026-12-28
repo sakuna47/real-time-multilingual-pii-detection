@@ -95,12 +95,12 @@ Rules, enforced by the validator:
 | `ID_NUMBER` | `NIC_OLD`, `NIC_NEW`, `PASSPORT`, `DRIVING_LICENCE`, `SOCIAL_SECURITY`, `NATIONAL_ID`, `OTHER` | Sri Lankan NIC: old = 9 digits + V/X, new = 12 digits |
 | `PHONE` | `MOBILE`, `LANDLINE` | |
 | `EMAIL` | — | |
-| `ADDRESS` | — | Building, street, secondary address, postcode |
+| `ADDRESS` | — | Building, street, secondary address, postcode (also a postcode alone) |
 | `LOCATION` | — | City, town or geo-coordinates tied to a person |
 | `DOB` | — | Date of birth only. Other dates are not PII in v1. |
 | `USERNAME` | — | |
 | `PASSWORD` | — | |
-| `IP_ADDRESS` | — | |
+| `IP_ADDRESS` | — | Not private, loopback or netmask addresses (`192.168.1.5`, `127.0.0.1`): they identify nobody |
 
 ### Label set `v2` (spec 1.2)
 
