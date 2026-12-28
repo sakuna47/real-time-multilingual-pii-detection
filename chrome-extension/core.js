@@ -21,6 +21,30 @@ globalThis.PII = {
     return new Set(items.map((_, i) => i).filter(() => serious));
   },
 
+  // The words of an explanation in the order of the text, with the text between them. `weight` = 0 to 1, against the largest share.
+  // Shares under a twentieth of the largest are shown as plain text: they say nothing.
+  shares(text, answer) {
+    const all = [{ ...answer.value, value: true }, ...answer.words].sort((a, b) => a.start - b.start);
+    const most = Math.max(...all.map((w) => Math.abs(w.share)), 1e-9);
+    const parts = [];
+    let last = Math.max(0, all[0].start);
+    for (const w of all) {
+      if (w.start > last) parts.push({ text: text.slice(last, w.start), share: 0, weight: 0 });
+      const weight = Math.abs(w.share) / most;
+      parts.push({ text: text.slice(w.start, w.end), value: !!w.value, share: w.share, weight: weight < 0.05 || Math.abs(w.share) < 0.01 ? 0 : weight });
+      last = w.end;
+    }
+    return parts;
+  },
+
+  // One sentence: did the value itself decide, or the words around it?
+  verdict(answer) {
+    const [value, words] = [answer.value.share, answer.words.reduce((sum, w) => sum + w.share, 0)];
+    if (value >= 2 * Math.abs(words)) return "The value itself decided. The words around it changed little.";
+    if (words >= 2 * Math.abs(value)) return "The words around it decided, more than the value itself.";
+    return "The value and the words around it decided together.";
+  },
+
   // The text of a rich-text box, and for every position in it the place in the page.
   read(root) {
     const parts = [];

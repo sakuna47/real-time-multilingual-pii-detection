@@ -172,6 +172,19 @@ Object.assign(online, {
     await until(async () => (await sent()).length, "sent");
     assert.deepEqual(await sent(), ["call [PHONE_1]\n\nmy phone [PHONE_1], email [EMAIL_1]"]);
   },
+  async "which words mattered: only on a click, then the message can still be masked"() {
+    await open("/rich"); await type(TEXT); await key("Enter"); await dialog();
+    assert.equal((await ours("BUTTON")).filter((b) => /Which words/.test(textOf(b))).length, 3);
+    const began = Date.now();
+    await press("Which words mattered?");
+    const box = await until(async () => { const t = textOf((await ours("DIALOG"))[0]); return t.includes("Points out of 100") && t; }, "the words", 30000);
+    console.log(`     answer after ${((Date.now() - began) / 1000).toFixed(1)} s`);
+    assert.match(box, /decided/); assert.match(box, /902483459V \+\d/);
+    await sleep(150); await shot("shap");
+    await press("Mask and send");
+    await until(async () => (await sent()).length, "sent");
+    assert.deepEqual(await sent(), [MASKED]);
+  },
   async "Sinhala and Tamil text"() {
     await open("/rich"); await type("මගේ දුරකථන අංකය 0774829163. என் தொலைபேசி எண் 0712345678"); await key("Enter"); await dialog();
     await shot("sinhala_tamil"); await press("Mask and send");

@@ -62,9 +62,9 @@
 
   // ---------------------------------------------------------- the check
 
-  async function detect(text) {
+  async function ask(message) {
     try {
-      return (await chrome.runtime.sendMessage({ type: "detect", text })) ?? { error: "failed", message: "The text could not be checked." };
+      return (await chrome.runtime.sendMessage(message)) ?? { error: "failed", message: "The text could not be checked." };
     } catch {
       return { error: "reload", message: "The extension was updated. Reload this page, then send again." };
     }
@@ -74,7 +74,7 @@
     const text = read(box);
     const slow = setTimeout(() => { hide = PIIDialog.toast("Checking for personal data…"); }, 250);
     let hide = () => {};
-    const found = await detect(text);
+    const found = await ask({ type: "detect", text });
     clearTimeout(slow);
     hide();
 
@@ -82,7 +82,7 @@
     if (found.error) {
       if (await PIIDialog.problem("Your message was not checked", found.message) === "edit") return box.focus();
     } else if (found.items.length) {
-      const { answer, chosen } = await PIIDialog.warning(text, found);
+      const { answer, chosen } = await PIIDialog.warning(text, found, (start) => ask({ type: "explain", text, start }));
       if (answer === "edit") return box.focus();
       if (!PII.same(read(box), text)) return changed();
       if (answer === "mask") {

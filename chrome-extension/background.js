@@ -27,6 +27,7 @@ async function ask(path, body) {
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return;
   if (message?.type === "detect") ask("/detect", { text: String(message.text), personal: true }).then(reply);
+  else if (message?.type === "explain") ask("/explain", { text: String(message.text), start: message.start }).then(reply);
   else if (message?.type === "health") ask("/health").then(reply);
   else return;
   return true;                                       // the reply comes later

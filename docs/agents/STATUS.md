@@ -23,10 +23,11 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 11c | Comparison with Presidio, spaCy, GLiNER | **done on validate** (F1 .319, .105, .658); test after the freeze |
 | 12 | Label set v2 (BANK_ACCOUNT, CREDIT_CARD, VEHICLE_NUMBER): code, tests, re-import, DeepSeek run, checks, splits | **done**; 1,974 v2 records **not human-reviewed yet** (sheet `data/review/v2_types.html`) |
 | 13 | Human check of the test labels, freeze, one final test score | pages ready, **waiting for the speakers** |
-| 14 | Faster inference without a GPU (target p95 under 200 ms) | not started; p95 now 270 to 530 ms |
-| 15 | Explained warnings and masking (L3, `src/detect/warn.py` 1.0) | **done** in English; SHAP study (offline) and Sinhala/Tamil texts not started |
+| 14 | Faster inference without a GPU (target p95 under 200 ms) | **set aside by the user** (a typical check is hardly noticeable); p95 now 270 to 530 ms |
+| 15 | Explained warnings and masking (L3, `src/detect/warn.py` 1.0) | **done** in English; Sinhala/Tamil texts not started |
+| 15a | SHAP: on a click in the app, and a study on validate | **done** |
 | 16 | FastAPI backend (`backend/app.py`, API 1.0) | **done** |
-| 16a | Chrome extension (`chrome-extension/` 0.1.0, chatgpt.com only) | **done**, tested on test pages; the user reports that it works on the real ChatGPT |
+| 16a | Chrome extension (`chrome-extension/` 0.2.0, chatgpt.com only) | **done**, tested on test pages; the user reports that it works on the real ChatGPT |
 | 17 | User study; implicit PII (build it or name it as future work) | not started, not decided |
 
 ## Data that exists
@@ -449,18 +450,29 @@ All 14 types, exact spans. XLM-R alone uses limit 0.9 and cannot find cards or v
   automated browsers, which must not be bypassed.
 - 2026-12-28: the user tried it on the real ChatGPT and reports that it works (not said: logged in or not, which buttons).
 
+## SHAP, 2026-12-28
+
+- In the app: button "Which words mattered?", `POST /explain`, 1.7 s for a short message, about 3 to 6 s for a long one. See ARCHITECTURE.
+- Settings checked on 6 longer validate prompts against 10 rounds: same picture, one word up to .10 off; cutting the text to 12 words on each side
+  changed the score by .05 at most.
+- Study: `src/detect/explain_study.py`, 150 values from validate, results and chart in `data/results/shap` (positions and numbers, no text).
+  "Value alone" = every other word hidden, among the 10 nearest; the rest of the 25-word window stays visible.
+  - **Right answers (90):** the value itself decides (share .94, words .05); alone it is enough (score .85 or more) in 77 of 90. The words help most
+    for LOCATION (.19 against .81). PHONE, PASSWORD: the words add nothing.
+  - **Look-alike numbers rightly left alone (30):** alone, 07X tracking numbers score 1.00 as PHONE (15 of 15) and 12-digit invoice numbers .64 as NIC;
+    with their words all score .00. So the words around do decide **against** a number. Strongest: courier, bill, number (also in Sinhala, Tamil).
+    Selected on being right, so this shows how the model does it, not how often.
+  - **Mistakes (30):** mostly the look of the word itself (share .76). Not independent: one word stands for 5 of the 15 wrong names.
+  - **Check of SHAP:** hiding its 3 top words costs .46 of the score on mistakes (3 others: .01) and .06 on right answers (.00); more in 85 of 115.
+- Invented example for the thesis, same number 0774829163 as PHONE: "Please call me on ..." 1.00; "My courier tracking number is ..." .33;
+  "mage courier eke number eka ..." .00.
+- Limits: hidden words become `<mask>`, a kind of text the model never sees in use. Two words that only work together share the points equally.
+
 ## Immediate next steps (in order)
 
-Next (2026-12-28, after the extension): faster inference (p95 under 200 ms). In parallel: the native
+Next (2026-12-28, after SHAP): open, ask the user (Sinhala/Tamil warning texts, implicit PII, user study). In parallel: the native
 speakers check the test pages, then freeze `test` and `test_mixed` and score them once. After that: user study.
 The lines below are older.
-
-**SHAP study: planned for later, offline, for the thesis (not started).**
-- Question: which words move XLM-R's answer? Regex results do not need SHAP, their rule is already the reason.
-- Prompts: a small number from **validate**, never test. (1) Correct answers in Sinhala, Tamil and mixed text. (2) Mistakes, such as the goddess
-  Lakshmi marked as a person. (3) Look-alike numbers: does the model use the words around them, or only the digits?
-- SHAP shows what moved the model, not that the answer is right. It runs the model hundreds of times per prompt, so it is never used live.
-- Needs `shap` 0.54.1 and what it depends on, about 93 MB from PyPI. Ask the user first; use an own environment and check numba against numpy 2.5.5.
 
 Next (2026-12-15): XLM-R code is ready (`src/ner`, notebook 04), **not trained yet**: run the notebook on a Colab GPU.
 Also: native review of `src/detect/cues.py`; review and freeze the test split.

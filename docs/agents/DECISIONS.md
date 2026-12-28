@@ -65,6 +65,8 @@ Settled with the user. Each has a reason; do not change one without asking the u
 | 2026-12-28 | "looks like" from a model score of .99, else "could be, but it is not certain" | On validate, model-only answers are right 97% from .99 and 61% below |
 | 2026-12-28 | The backend runs **on the user's own PC only** (127.0.0.1), never logs text, and answers browser extensions only, not websites | A tool that protects personal data must not send it anywhere. A website could otherwise use the service or load the PC |
 | 2026-12-28 | Without the model the service says `complete: false`; it does not quietly fall back to regex | "No personal data found" would be wrong when names and passwords were not checked |
+| 2026-12-28 | SHAP also in the app, but **only when the user clicks** "Which words mattered?" (user's idea; replaces "SHAP only offline") | The normal check stays fast, and who wants to know more waits a few seconds |
+| 2026-12-28 | No work on speed for now (user) | A typical check takes 0.13 to 0.16 s, which people hardly notice. Checking while the user types is the first option if it is needed |
 
 ## Planned but not built
 

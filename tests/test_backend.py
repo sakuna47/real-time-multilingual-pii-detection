@@ -1,11 +1,13 @@
 """Tests for the local service, offline and without the model. Run: python tests/test_backend.py"""
 
+import importlib.util
 import json
 import logging
 import sys
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -13,6 +15,7 @@ sys.path.insert(0, str(ROOT))
 from fastapi.testclient import TestClient  # noqa: E402
 
 from backend import app as b  # noqa: E402
+from src.detect.explain import Explainer  # noqa: E402
 from src.detect.merge import Detector  # noqa: E402
 
 EXTENSION = "chrome-extension://" + "a" * 32
@@ -174,6 +177,41 @@ def test_many_requests_at_once():
     with ThreadPoolExecutor(8) as pool:
         codes = list(pool.map(lambda _: c.post("/detect", json={"text": TEXT}).status_code, range(40)))
     assert codes == [200] * 40
+
+
+class Counted(Explainer):
+    """A model that gives .9 to a visible value and nothing to the words."""
+
+    def __init__(self):
+        super().__init__(SimpleNamespace(tokenizer=SimpleNamespace(mask_token="<mask>")))
+
+    def scores(self, items, kind):
+        return [0.0 if "<mask>" in t[a:b] else .9 for t, a, b in items]
+
+
+def test_explanation_has_offsets_for_javascript():
+    if not importlib.util.find_spec("shap"):
+        return
+    for form in ("NFC", "NFD"):
+        text = unicodedata.normalize(form, "😀 café මගේ නම කෝමල 👍🏽 ok")
+        name = unicodedata.normalize(form, "කෝමල")
+        detector = Detector(Names("කෝමල"))
+        start = b.check(detector, text)["items"][0]["spans"][0][0]
+        r = b.explain(detector, Counted(), text, start)
+        assert cut(text, (r["value"]["start"], r["value"]["end"])) == name and abs(r["value"]["share"] - .9) < 1e-6
+        assert [cut(text, (w["start"], w["end"])) for w in r["words"]] == [unicodedata.normalize(form, w) for w in ("café", "මගේ", "නම", "ok")]
+        assert b.explain(detector, Counted(), text, start + 1) is None
+
+
+def test_only_answers_of_the_model_are_explained():
+    items = {i["type"]: i["explainable"] for i in ask(TEXT, Names("Kamal"))["items"]}
+    assert items == {"PERSON": True, "NIC": False, "PHONE": False}
+    assert b.explain(Detector(Names("Kamal")), Counted(), TEXT, TEXT.index("0774")) is None
+    r = client().post("/explain", json={"text": TEXT, "start": TEXT.index("0774")})
+    assert r.status_code == 404 and "rule" in r.json()["message"]
+    assert client().post("/explain", json={"text": "secret77", "start": "x"}).status_code == 422
+    assert client().post("/explain", json={"text": "x" * (b.MAX_CHARS + 1), "start": 0}).status_code == 413
+    assert client().post("/explain", json={"text": TEXT, "start": 0}, headers={"origin": "https://example.com"}).status_code == 403
 
 
 def test_missing_model_stops_with_a_clear_message():

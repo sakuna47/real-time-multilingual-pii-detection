@@ -10,6 +10,10 @@
             masked         the text with every value masked
             complete       false when the language model did not take part; `note` then says what was not checked
             ms             time for detection
+            items[].explainable   true when POST /explain has something to add: the language model took part
+    POST /explain  {"text": "...", "start": 14}      `start` = first position of one value, from items[].spans
+         -> which words moved the language model (SHAP, src/detect/explain.py): value {start, end, share}, words [{start, end, share}],
+            score, base, value_only, words_only, ms. Takes seconds: only when the user asks.
 
 Offsets: `items[].spans` count UTF-16 units, so they fit JavaScript's text.slice(start, end), also after an emoji and for text
 that is not in NFC form. (Everywhere else in this project offsets are code points over NFC text.)
@@ -25,11 +29,14 @@ Privacy
 from __future__ import annotations
 
 import argparse
+import contextlib
+import importlib
 import logging
 import re
 import threading
 import time
 import unicodedata
+from collections.abc import Callable
 from bisect import bisect_right
 from dataclasses import replace
 from pathlib import Path
@@ -38,16 +45,17 @@ from typing import Annotated
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, BeforeValidator, StrictBool
+from pydantic import BaseModel, BeforeValidator, StrictBool, StrictInt
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from src.common.paths import path
+from src.detect.explain import EXPLAIN_VERSION, Explainer, can_explain
 from src.detect.merge import MERGE_VERSION, Detector
 from src.detect.regex_engine import Detection
 from src.detect.warn import WARN_VERSION, mask, tags, warn
 
-API_VERSION = "1.0"
+API_VERSION = "1.1"
 HOST, PORT = "127.0.0.1", 8765
 MAX_CHARS = 20_000
 EXTENSIONS = r"chrome-extension://[a-p]{32}"
@@ -72,25 +80,34 @@ def _starts_cluster(c: str) -> bool:
     return not (unicodedata.combining(c) or unicodedata.category(c)[0] == "M" or "\u1160" <= c <= "\u11ff")
 
 
-def find(detector, text: str) -> list[Detection]:
-    """Detections with offsets in `text` as it was typed. The layers expect NFC, so other text is detected in NFC form and
-    the offsets are brought back."""
-    clean = unicodedata.normalize("NFC", text)
+def as_nfc(text: str) -> tuple[str, Callable[[int, int], tuple[int, int]]]:
+    """(the text in NFC form, which the layers expect; a function that brings a span back to `text` as it was typed)"""
+    clean, same = unicodedata.normalize("NFC", text), lambda start, end: (start, end)
     if clean == text:
-        return detector(text)
+        return text, same
     cuts = [i for i, c in enumerate(text) if i == 0 or _starts_cluster(c)] + [len(text)]
     parts = [unicodedata.normalize("NFC", text[a:b]) for a, b in zip(cuts, cuts[1:])]
     if "".join(parts) != clean:
-        return detector(text)
+        return text, same
     ends = [0]
     for p in parts:
         ends.append(ends[-1] + len(p))
+    return clean, lambda start, end: (cuts[bisect_right(ends, start) - 1], cuts[bisect_right(ends, end - 1)])
+
+
+def _back(found: list[Detection], back) -> list[Detection]:
     out, last = [], 0
-    for d in sorted(detector(clean), key=lambda d: d.start):
-        start = max(last, cuts[bisect_right(ends, d.start) - 1])
-        last = cuts[bisect_right(ends, d.end - 1)]
-        out.append(replace(d, start=start, end=last))
+    for d in sorted(found, key=lambda d: d.start):
+        start, end = back(d.start, d.end)
+        out.append(replace(d, start=max(last, start), end=end))         # two values can share one cluster
+        last = end
     return out
+
+
+def find(detector, text: str) -> list[Detection]:
+    """Detections with offsets in `text` as it was typed."""
+    clean, back = as_nfc(text)
+    return _back(detector(clean), back)
 
 
 # ------------------------------------------------------------ service
@@ -105,6 +122,11 @@ class Prompt(BaseModel):
     personal: StrictBool = False
 
 
+class Question(BaseModel):
+    text: Annotated[str, BeforeValidator(_no_broken_halves)]
+    start: StrictInt
+
+
 def check(detector, text: str, personal: bool = False) -> dict:
     """The answer of POST /detect for one text."""
     began = time.perf_counter()
@@ -112,9 +134,11 @@ def check(detector, text: str, personal: bool = False) -> dict:
     ms = round((time.perf_counter() - began) * 1000, 1)
     answer, names, at = warn(found), tags(text, found), utf16(text)
     decoded = {d.start: d.decoded for d in found if d.decoded}
+    explainable = {d.start for d in found if can_explain(d)}
     for item in answer["items"]:
         first = item["spans"][0][0]
         item["mask"] = names[first]
+        item["explainable"] = first in explainable
         if personal and first in decoded:
             item["decoded"] = decoded[first]
         item["spans"] = [[at[a], at[b]] for a, b in item["spans"]]
@@ -122,11 +146,30 @@ def check(detector, text: str, personal: bool = False) -> dict:
     return {**answer, "masked": mask(text, found)[0], "complete": complete, "note": "" if complete else REGEX_ONLY, "ms": ms}
 
 
+def explain(detector, explainer, text: str, start: int, lock=None) -> dict | None:
+    """The answer of POST /explain. None when no value starts there or a rule alone found it."""
+    began = time.perf_counter()
+    clean, back = as_nfc(text)
+    with lock or contextlib.nullcontext():
+        found = detector(clean)
+    at = utf16(text)
+    for d, typed in zip(found, _back(found, back)):
+        if at[typed.start] == start and can_explain(d):
+            e = explainer.detection(clean, d)
+            spans = lambda a, b: dict(zip(("start", "end"), (at[i] for i in back(a, b))))  # noqa: E731
+            return {**e, "value": {**spans(d.start, d.end), "share": e["value"]},
+                    "words": [{**spans(w["start"], w["end"]), "share": w["share"]} for w in e["words"]],
+                    "ms": round((time.perf_counter() - began) * 1000)}
+    return None
+
+
 def create_app(detector, model: str | None = None, origin: str | None = None) -> FastAPI:
     """`detector` = src.detect.merge.Detector. `origin` = the only extension that may ask, None = every extension."""
     app = FastAPI(title="PII warning service", version=API_VERSION, docs_url=None, redoc_url=None, openapi_url=None)
     allowed = re.compile(re.escape(origin) if origin else EXTENSIONS)
     one_at_a_time = threading.Lock()                 # the tokenizer cannot be used by two threads at once
+    explaining = threading.Lock()                    # one explanation at a time; normal checks go in between
+    explainer = Explainer(detector.tagger, one_at_a_time) if hasattr(detector.tagger, "tokenizer") else None
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -149,21 +192,39 @@ def create_app(detector, model: str | None = None, origin: str | None = None) ->
     async def refused(request: Request, error: HTTPException):
         return JSONResponse(error.detail, error.status_code)
 
+    def not_too_long(text: str) -> None:
+        if len(text) > MAX_CHARS:
+            raise HTTPException(413, {"error": "too_long", "message": f"The text is longer than {MAX_CHARS:,} characters. It was not checked."})
+
     @app.get("/health")
     def health() -> dict:
         return {"status": "ok", "model": model, "complete": detector.tagger is not None, "max_chars": MAX_CHARS,
-                "versions": {"api": API_VERSION, "merge": MERGE_VERSION, "warn": WARN_VERSION}}
+                "versions": {"api": API_VERSION, "merge": MERGE_VERSION, "warn": WARN_VERSION, "explain": EXPLAIN_VERSION}}
 
     @app.post("/detect")
     def detect(prompt: Prompt) -> dict:
-        if len(prompt.text) > MAX_CHARS:
-            raise HTTPException(413, {"error": "too_long", "message": f"The text is longer than {MAX_CHARS:,} characters. It was not checked."})
+        not_too_long(prompt.text)
         try:
             with one_at_a_time:
                 return check(detector, prompt.text, prompt.personal)
         except Exception as e:  # noqa: BLE001
             log.error("detection failed: %s", type(e).__name__)      # the message of an error can hold the text
         raise HTTPException(500, {"error": "failed", "message": "The text could not be checked."})
+
+    @app.post("/explain")
+    def explain_one(question: Question) -> dict:
+        not_too_long(question.text)
+        answer = None
+        if explainer:
+            try:
+                with explaining:
+                    answer = explain(detector, explainer, question.text, question.start, one_at_a_time)
+            except Exception as e:  # noqa: BLE001
+                log.error("explanation failed: %s", type(e).__name__)
+                raise HTTPException(500, {"error": "failed", "message": "The explanation could not be made."}) from None
+        if answer is None:
+            raise HTTPException(404, {"error": "nothing", "message": "The language model did not take part in this answer: the reason is the rule."})
+        return answer
 
     return app
 
@@ -188,6 +249,8 @@ def main(argv: list[str] | None = None) -> None:
     import uvicorn
     detector, name = load(a.model, a.regex_only)
     print(f"Ready on http://{HOST}:{a.port} with {name or 'the regex layer only'}. Stop with Ctrl+C.", flush=True)
+    if name:                                         # its first import takes seconds: do it while the user is still typing
+        threading.Thread(target=importlib.import_module, args=("shap",), daemon=True).start()
     uvicorn.run(create_app(detector, name, a.origin), host=HOST, port=a.port, log_level="warning", access_log=False)
 
 

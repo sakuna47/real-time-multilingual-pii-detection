@@ -7,6 +7,7 @@ python-dotenv>=1.0
 # Detection service (backend/)
 fastapi>=0.169
 uvicorn>=0.58
+shap>=0.54               # "Which words mattered?", only when the user asks
 
 # LLM providers (imported lazily; only needed for live calls)
 google-genai>=1.0        # Gemini

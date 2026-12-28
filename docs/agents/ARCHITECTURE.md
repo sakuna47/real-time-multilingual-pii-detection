@@ -81,7 +81,7 @@ Token classifier for the 12 `XLMR_LABELS` (BIO, 25 classes) on `FacebookAI/xlm-r
 - `errors.py` explains mistakes from saved predictions: wrong edges, wrong type, look-alike, not labelled; also word- and
   prompt-level accuracy and false-flag rate.
 
-## Detection service (`backend/app.py`, API 1.0)
+## Detection service (`backend/app.py`, API 1.1)
 
 Loads `Detector` once and answers `GET /health` and `POST /detect` on 127.0.0.1:8765. The answer is `warn(...)` plus `items[].mask`, `masked`,
 `complete`, `note` and `ms`. The extension can mask only some values itself: replace `items[].spans` by `items[].mask`.
@@ -92,7 +92,15 @@ Loads `Detector` once and answers `GET /health` and `POST /detect` on 127.0.0.1:
 - Never logs text; errors name only the kind of error. No `/docs` page, because it loads code from the internet.
 - `complete: false` and a `note` when it runs with `--regex-only`. Without a model and without that flag it does not start.
 
-## Chrome extension (`chrome-extension/`, 0.1.0)
+## SHAP on request (`src/detect/explain.py` 1.0)
+
+`POST /explain` {text, start}, behind the button "Which words mattered?" in the warning. Never part of the normal check: it takes 2 to 6 seconds.
+- Players: the value itself and the 10 nearest words; the model reads 12 words on each side. A hidden player becomes `<mask>`.
+- Explained number: P(B-type) + P(I-type), mean over the tokens of the value. Shares add up to score minus "nothing visible".
+- `shap.PermutationExplainer`, 3 rounds, fixed seed. Only for answers with XLM-R (`items[].explainable`); a rule is its own reason.
+- The lock is taken per batch, so a normal check can go in between.
+
+## Chrome extension (`chrome-extension/`, 0.2.0)
 
 | File | Job |
 |---|---|
@@ -159,5 +167,5 @@ disk and is copied to Drive every 5 minutes by `src/common/colab.py`).
 
 ## Tests
 
-`tests/test_*.py` (247 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
+`tests/test_*.py` (256 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
 translation engine, validation/splits/negatives, L1 regex engine. Run with the venv Python; pytest is not installed.

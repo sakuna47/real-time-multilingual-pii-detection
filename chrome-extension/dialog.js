@@ -22,6 +22,12 @@
     .tag { display: inline-block; margin-left: 6px; padding: 0 7px; border: 1px solid currentColor; border-radius: 99px; font-size: 12px; font-weight: 600 }
     .stop { color: var(--stop) } .careful { color: var(--careful) } .notice { color: var(--notice) }
     ul { margin: 2px 0; padding-left: 18px }
+    button.why { margin-top: 6px; padding: 4px 10px; font-size: 13px }
+    .shap { margin-top: 6px; padding: 9px 11px; border-radius: 8px; background: var(--box); font-size: 13.5px }
+    .shap .words { margin: 5px 0; line-height: 1.9; overflow-wrap: anywhere }
+    .shap mark { padding: 1px 3px; border-radius: 4px; color: inherit; background: color-mix(in srgb, var(--main) calc(var(--w) * 45%), transparent) }
+    .shap mark.against { background: none; text-decoration: underline dashed 2px var(--stop); text-underline-offset: 4px }
+    .shap mark.value { outline: 1px solid var(--soft) }
     h2 { margin: 12px 0 4px; font-size: 13.5px }
     pre { margin: 0; padding: 10px 12px; max-height: 130px; overflow: auto; border-radius: 8px; background: var(--box); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px }
     footer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding: 12px 20px; border-top: 1px solid var(--line) }
@@ -76,8 +82,41 @@
     });
   }
 
+  // The button "Which words mattered?" and its answer. SHAP takes seconds, so it only runs on a click.
+  function why(text, item, explain) {
+    const place = el("div");
+    const button = el("button", { type: "button", className: "why", textContent: "Which words mattered?" });
+    button.addEventListener("click", async (e) => {
+      if (!e.isTrusted) return;
+      button.disabled = true;
+      button.textContent = "Working, a few seconds…";
+      const answer = await explain(item.spans[0][0]);
+      if (answer.error) {
+        button.disabled = false;
+        button.textContent = "Which words mattered?";
+        return place.replaceChildren(el("p", { className: "soft", textContent: answer.message }));
+      }
+      const points = (share) => `${share > 0 ? "+" : "−"}${Math.round(Math.abs(share) * 100)}`;
+      const words = PII.shares(text, answer).map((p) => {
+        if (!p.weight && !p.value) return document.createTextNode(p.text);
+        const mark = el("mark", { textContent: p.text, title: points(p.share), className: `${p.value ? "value" : ""} ${p.share < 0 ? "against" : ""}` });
+        mark.style.setProperty("--w", p.weight);
+        return mark;
+      });
+      const top = PII.shares(text, answer).filter((p) => p.weight).sort((a, b) => b.weight - a.weight).slice(0, 4);
+      const box = el("div", { className: "shap" }, el("strong", {}, PII.verdict(answer)), el("div", { className: "words" }, ...words),
+        el("p", {}, top.map((p) => `${p.text} ${points(p.share)}`).join(" · ")),
+        el("p", { className: "soft" }, "Points out of 100. Filled = for this answer, dashed line = against it. It shows what moved the language model, not that the answer is right."));
+      box.setAttribute("role", "status");
+      button.remove();
+      place.replaceChildren(box);
+      box.scrollIntoView({ block: "nearest" });
+    });
+    return el("div", {}, button, place);
+  }
+
   // -> {answer: "edit" | "mask" | "send", chosen: positions in answer.items}
-  async function warning(text, found) {
+  async function warning(text, found, explain) {
     const chosen = PII.preselect(found.items);
     const preview = el("pre");
     let buttons;
@@ -93,7 +132,8 @@
         el("label", { htmlFor: `i${i}` }, value), el("span", { className: `tag ${item.level}`, textContent: LEVEL[item.level] }),
         el("p", {}, item.what),
         el("ul", { className: "soft" }, ...item.why.map((w) => el("li", {}, w)), item.decoded ? el("li", {}, `It says: ${item.decoded}.`) : null),
-        el("p", { className: "soft" }, `${item.risk} ${item.advice}`)));
+        el("p", { className: "soft" }, `${item.risk} ${item.advice}`),
+        item.explainable ? why(text, item, explain) : null));
     });
     show();
     const gentle = chosen.size === 0;
