@@ -38,7 +38,7 @@ src/pii_data/             record validator, manifests, train/dev/test splits
 src/sources/              importers: Nemotron-PII, WildChat, Aya, multiNER, code-mix pools, FLORES
 src/sl_gen/               NIC/phone/persona/value generators, resources builder, hard negatives and their wordings
 src/translate/            placeholder-translation engine + translator benchmark
-src/detect/               L1 regex engine (NIC, phone, email, IP, card, plate), cue words, merger of L1 and L2 (merge.py), evaluation, comparison with Presidio/spaCy/GLiNER (baselines.py)
+src/detect/               L1 regex engine (NIC, phone, email, IP, card, plate), cue words, merger of L1 and L2 (merge.py), warnings and masking (warn.py), evaluation, comparison with Presidio/spaCy/GLiNER (baselines.py)
 src/ner/                  L2 XLM-R detector: token labels, stage A data, training, scoring, Colab pack
 src/validate/             deterministic checks, review sheet export/import, finder of missing names, test-set label review, agreement of native speakers (agreement.py)
 notebooks/03_sl_dataset.ipynb   Colab runner for the dataset (outputs to Google Drive)
@@ -57,7 +57,7 @@ Windows PC, Python 3.14 in a virtualenv. Always use the venv interpreter:
 .venv/Scripts/python.exe -m pip install -r requirements.txt
 ```
 
-Run every test suite (218 tests, all offline, no keys needed) before committing:
+Run every test suite (228 tests, all offline, no keys needed) before committing:
 
 ```bash
 for t in tests/test_*.py; do .venv/Scripts/python.exe "$t" | tail -1; done

@@ -130,5 +130,5 @@ disk and is copied to Drive every 5 minutes by `src/common/colab.py`).
 
 ## Tests
 
-`tests/test_*.py` (218 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
+`tests/test_*.py` (228 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
 translation engine, validation/splits/negatives, L1 regex engine. Run with the venv Python; pytest is not installed.

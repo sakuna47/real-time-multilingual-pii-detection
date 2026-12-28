@@ -24,7 +24,7 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 12 | Label set v2 (BANK_ACCOUNT, CREDIT_CARD, VEHICLE_NUMBER): code, tests, re-import, DeepSeek run, checks, splits | **done**; 1,974 v2 records **not human-reviewed yet** (sheet `data/review/v2_types.html`) |
 | 13 | Human check of the test labels, freeze, one final test score | pages ready, **waiting for the speakers** |
 | 14 | Faster inference without a GPU (target p95 under 200 ms) | not started; p95 now 270 to 530 ms |
-| 15 | Explained warnings (L3) | not started; the layers already return a reason and a score |
+| 15 | Explained warnings and masking (L3, `src/detect/warn.py` 1.0) | **done** in English; SHAP study (offline) and Sinhala/Tamil texts not started |
 | 16 | FastAPI backend, Chrome extension | not started |
 | 17 | User study; implicit PII (build it or name it as future work) | not started, not decided |
 
@@ -423,10 +423,27 @@ All 14 types, exact spans. XLM-R alone uses limit 0.9 and cannot find cards or v
   4% to 13% over the epochs; the score limit and the merger correct this (11 of 609 now).
 - No generated test value occurs in train. Limits were tuned on validate, so its score may be slightly too good; real users' prompts are untested.
 
+## Explained warnings, 2026-12-28
+
+- `src/detect/warn.py`: `warn(found)` gives a level, a title and per value what / why / risk / advice; `mask` and `unmask` with tags such as `[NAME_1]`.
+  Nothing from the text is in a warning unless `personal=True`.
+- Validate, 2,303 prompts: worded as sure, right 4,897 of 4,997 (98.0%); worded as not certain, right 101 of 174 (58%). Clean prompts without any
+  warning: 528 of 549. Masking fully hides 5,764 of 5,937 values (97.1%); most of the rest are names (114) and places (29). 0.06 ms per prompt.
+- Prompts with personal data: 902 stop, 508 careful, 319 notice, 25 without a warning.
+- Offsets are code points. **The backend must convert them for JavaScript**, which counts emojis as two.
+
 ## Immediate next steps (in order)
 
-Next (2026-12-27): finish the test review above, freeze the test split, including `test_mixed`, then score it once. After that or in parallel: faster inference,
-warnings (L3), FastAPI backend. The lines below are older.
+Next (2026-12-28, chosen by the user): **FastAPI backend** (runs on the user's own PC only), then the Chrome extension. In parallel: the native
+speakers check the test pages, then freeze `test` and `test_mixed` and score them once. After that: faster inference, user study.
+The lines below are older.
+
+**SHAP study: planned for later, offline, for the thesis (not started).**
+- Question: which words move XLM-R's answer? Regex results do not need SHAP, their rule is already the reason.
+- Prompts: a small number from **validate**, never test. (1) Correct answers in Sinhala, Tamil and mixed text. (2) Mistakes, such as the goddess
+  Lakshmi marked as a person. (3) Look-alike numbers: does the model use the words around them, or only the digits?
+- SHAP shows what moved the model, not that the answer is right. It runs the model hundreds of times per prompt, so it is never used live.
+- Needs `shap` 0.54.1 and what it depends on, about 93 MB from PyPI. Ask the user first; use an own environment and check numba against numpy 2.5.5.
 
 Next (2026-12-15): XLM-R code is ready (`src/ner`, notebook 04), **not trained yet**: run the notebook on a Colab GPU.
 Also: native review of `src/detect/cues.py`; review and freeze the test split.

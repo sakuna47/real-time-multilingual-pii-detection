@@ -69,6 +69,7 @@ py -m src.ner.report        # EDA, preprocessing and results pages -> data/resul
 .venv-baselines/Scripts/python.exe -m src.detect.baselines run gliner train validate validate_mixed   # own environment: requirements-baselines.txt
 py -m src.detect.baselines compare validate validate_mixed --out data/results/baselines/report.json
 py -m src.validate.label_review                                      # test-set check pages -> data/review/test/
+py -m src.detect.warn data/models/xlmr_b3 "mage nama Kamal, NIC eka 902483459V"   # the warning and the masked text
 py -m src.validate.agreement build                                    # pages without labels for native speakers -> data/review/agreement/
 py -m src.validate.agreement report labels_agreement_*.json           # kappa and F1 between people, and against our labels
 py -m src.validate.label_apply labels_sinhala_a1.json labels_tamil_a2.json   # report; --write corrects data/validated
