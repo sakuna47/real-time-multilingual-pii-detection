@@ -41,7 +41,7 @@ src/translate/            placeholder-translation engine + translator benchmark
 src/detect/               L1 regex engine (NIC, phone, email, IP, card, plate), cue words, merger of L1 and L2 (merge.py), warnings and masking (warn.py), SHAP on request (explain.py) and its study (explain_study.py), evaluation, comparison with Presidio/spaCy/GLiNER (baselines.py), the one final test score (final_test.py)
 src/ner/                  L2 XLM-R detector: token labels, stage A data, training, scoring, Colab pack
 backend/app.py            local detection service (FastAPI, 127.0.0.1 only) for the Chrome extension
-chrome-extension/         warning window on chatgpt.com (Manifest V3, plain JavaScript, no build step); browser test: scripts/test_extension.mjs
+chrome-extension/         warning window and marks while typing on chatgpt.com (Manifest V3, plain JavaScript, no build step); browser test: scripts/test_extension.mjs
 src/validate/             deterministic checks, review sheet export/import, finder of missing names, test-set label review and refresh of the test files (refresh_test.py), agreement of native speakers (agreement.py), speaker check of the warning texts (warning_texts.py)
 notebooks/03_sl_dataset.ipynb   Colab runner for the dataset (outputs to Google Drive)
 notebooks/04_xlmr_training.ipynb   Colab GPU training of XLM-R
@@ -59,7 +59,7 @@ Windows PC, Python 3.14 in a virtualenv. Always use the venv interpreter:
 .venv/Scripts/python.exe -m pip install -r requirements.txt
 ```
 
-Run every test suite (271 tests, all offline, no keys needed) before committing:
+Run every test suite (272 tests, all offline, no keys needed) before committing:
 
 ```bash
 for t in tests/test_*.py; do .venv/Scripts/python.exe "$t" | tail -1; done

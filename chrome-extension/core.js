@@ -17,6 +17,21 @@ globalThis.PII = {
   // Chrome writes some spaces as non-breaking ones in rich-text boxes: they count as the same text.
   same: (a, b) => a.replaceAll("\u00a0", " ") === b.replaceAll("\u00a0", " "),
 
+  BOX: '#prompt-textarea, form textarea, form [contenteditable="true"]',
+
+  text: (box) => (box.nodeName === "TEXTAREA" ? box.value : PII.read(box).text),
+
+  // The items after the text changed from `before` to `after`. A value that was changed itself is left out until the next check.
+  follow(items, before, after) {
+    const most = Math.min(before.length, after.length), by = after.length - before.length;
+    let start = 0, tail = 0;
+    while (start < most && before[start] === after[start]) start++;
+    while (tail < most - start && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+    const end = before.length - tail;
+    return items.map((item) => ({ ...item, spans: item.spans.filter(([a, b]) => b <= start || a >= end).map(([a, b]) => (b <= start ? [a, b] : [a + by, b + by])) }))
+      .filter((item) => item.spans.length);
+  },
+
   // [{start, end, tag}] in the order of the text. `chosen` = positions in `items` of the values to mask.
   edits(items, chosen) {
     return items.flatMap((item, i) => (chosen.has(i) ? item.spans.map(([start, end]) => ({ start, end, tag: item.mask })) : []))

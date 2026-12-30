@@ -1,9 +1,10 @@
 // Tests chrome-extension/ in a real Chrome or Edge with an empty temporary profile, against the real detection service.
 //
-//     node scripts/test_extension.mjs [--shots <folder>] [--browser <chrome.exe>]
+//     node scripts/test_extension.mjs [--shots <folder>] [--browser <chrome.exe>] [--running] [--only <part of a test name>]
 //
 // chatgpt.com is answered by the small pages below, so nothing is sent to ChatGPT. Port 8765 must be free: the script starts the
-// service itself, after testing what happens without it. Needs Node 22+ and the model in data/models/xlmr_b3.
+// service itself, after testing what happens without it. With --running it uses the service that runs already,
+// and leaves out the test without a service. Needs Node 22+ and the model in data/models/xlmr_b3.
 
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -96,9 +97,17 @@ const nodes = async () => {                          // every element, closed sh
   return out;
 };
 const textOf = (n) => (n.nodeType === 3 ? n.nodeValue : (n.children ?? []).map(textOf).join(n.nodeName === "SPAN" ? "" : " "));
-const ours = async (name) => { const all = await nodes(); const host = all.find((n) => n.nodeName === "PII-WARNING"); if (!host) return []; const out = []; const walk = (n) => { if (n.nodeName === name) out.push(n); (n.children ?? []).forEach(walk); }; host.shadowRoots.forEach(walk); return out; };
+const ours = async (name, element = "PII-WARNING") => { const all = await nodes(); const host = all.find((n) => n.nodeName === element); if (!host) return []; const out = []; const walk = (n) => { if (n.nodeName === name) out.push(n); (n.children ?? []).forEach(walk); }; host.shadowRoots.forEach(walk); return out; };
 const dialog = () => until(async () => (await ours("DIALOG"))[0], "the window").then(async (d) => { await sleep(450); return textOf(d); });
 const press = async (label) => click(await until(async () => (await ours("BUTTON")).find((b) => textOf(b).trim() === label), label));
+const classOf = (n) => n.attributes?.[n.attributes.indexOf("class") + 1] ?? "";
+const drawn = async (kind) => (await ours("DIV", "PII-MARKS")).filter((n) => classOf(n).split(" ")[0] === kind);
+const marked = (count) => until(async () => { const m = await drawn("mark"); return m.length === count && m; }, `${count} marks`);
+// a node is only known until the next look at the page, or until the extension draws again
+const rect = async (node) => { const [x, y, right, , , bottom] = (await tab("DOM.getBoxModel", { nodeId: node.nodeId })).model.border; return { x, y, right, bottom }; };
+const moved = (test) => until(async () => { const [m] = await drawn("mark"); return m && rect(m).then(test, () => false); }, "the mark to move");
+const move = (x, y) => tab("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+const pointAt = async (node) => { const r = await rect(node); await move((r.x + r.right) / 2, (r.y + r.bottom) / 2); };
 const sent = () => js("sent");
 const boxText = () => js(`document.querySelector("#prompt-textarea")?.innerText ?? document.querySelector("textarea").value`);
 const gone = () => until(async () => !(await ours("DIALOG")).length, "the window to close");
@@ -227,6 +236,60 @@ Object.assign(online, {
     await sleep(400);
     assert.equal((await ours("DIALOG")).length, 0);
   },
+  async "marks while typing: at the right place in a rich-text box, and the box is not changed"() {
+    await open("/rich"); await type(TEXT);
+    const before = await js(`document.querySelector("#prompt-textarea").innerHTML`);
+    const marks = await marked(3), values = ["Kamal Perera", "902483459V", "0774829163"], levels = ["stop", "careful", "notice"];           // NIC, phone, name
+    assert.deepEqual(marks.map((m) => classOf(m).split(" ")[1]), levels);
+    for (const [mark, value] of [[marks[0], values[1]], [marks[1], values[2]], [marks[2], values[0]]]) {
+      const real = await js(`(()=>{const n=document.querySelector("#prompt-textarea p").firstChild,i=n.data.indexOf("${value}"),r=document.createRange();r.setStart(n,i);r.setEnd(n,i+${value.length});const b=r.getBoundingClientRect();return{x:b.left,y:b.top,right:b.right,bottom:b.bottom}})()`);
+      const ours = await rect(mark);
+      for (const side of ["x", "y", "right", "bottom"]) assert.ok(Math.abs(real[side] - ours[side]) <= 1, `${value} ${side} ${real[side]} ${ours[side]}`);
+    }
+    assert.equal(await js(`document.querySelector("#prompt-textarea").innerHTML`), before);
+    assert.equal(await js(`document.querySelector("pii-marks").shadowRoot`), null);
+    assert.deepEqual(await sent(), []);
+  },
+  async "marks: the mouse over a value shows the popup, away or typing hides it"() {
+    await open("/rich"); await type(TEXT); await js(`document.body.style.cssText="background:#000;color:#eee"`);
+    await marked(3); assert.equal((await drawn("tip")).length, 0);
+    await pointAt((await marked(3))[1]);
+    const tip = await until(async () => (await drawn("tip"))[0], "the popup");
+    assert.equal(textOf(tip).replace(/\s+/g, " ").trim(), "0774829163 Careful This looks like a phone number.");
+    await shot("live_hover");
+    await move(5, 5); await until(async () => !(await drawn("tip")).length, "no popup");
+    await pointAt((await marked(3))[0]); await until(async () => (await drawn("tip"))[0], "the popup"); await type("!");
+    await until(async () => !(await drawn("tip")).length, "no popup while typing");
+  },
+  async "marks follow the text and go away with it"() {
+    await open("/rich"); await type("call 0774829163"); const [first] = await marked(1), was = await rect(first);
+    await js(`(()=>{const n=document.querySelector("#prompt-textarea p").firstChild;getSelection().collapse(n,0)})()`); await type("please ");
+    await moved((r) => r.x > was.x + 20);
+    await js(`document.querySelector("#prompt-textarea").style.marginTop="60px"`);
+    await moved((r) => r.y > was.y + 40);
+    await key("Enter"); await dialog(); await press("Mask and send");
+    await until(async () => (await sent()).length, "sent");
+    assert.deepEqual(await sent(), ["please call [PHONE_1]"]);
+    await until(async () => !(await ours("DIV", "PII-MARKS")).length, "no marks");
+  },
+  async "marks are hidden while a menu of the page lies over them"() {
+    await open("/rich"); await type(TEXT); await marked(3);
+    await js(`document.body.insertAdjacentHTML("beforeend","<div id=menu style='position:fixed;inset:0;background:#fff'>menu</div>")`); await marked(0);
+    await js(`document.getElementById("menu").remove()`); await marked(3);
+  },
+  async "marks in a text field, over two lines and scrolled"() {
+    await open("/"); await js(`Object.assign(document.querySelector("textarea").style,{width:"300px",height:"80px",fontSize:"16px"})`);
+    await type("one\ntwo\nthree\nfour\nfive\nmy long story starts here, then call 0774829163");
+    const [mark] = await marked(1), r = await rect(mark), field = await js(`(()=>{const b=document.querySelector("textarea").getBoundingClientRect();return{x:b.left,y:b.top,right:b.right,bottom:b.bottom}})()`);
+    assert.ok(r.x >= field.x && r.right <= field.right && r.y >= field.y && r.bottom <= field.bottom + 1, JSON.stringify([r, field]));
+    await shot("live_field");
+    await js(`document.querySelector("textarea").scrollTop=0`);
+    await until(async () => !(await drawn("mark")).length, "scrolled out of view");
+  },
+  async "no marks for a clean text or a very long one"() {
+    await open("/rich"); await type(CLEAN); await sleep(1200); assert.equal((await drawn("mark")).length, 0);
+    await open("/rich"); await type("word ".repeat(410) + "call 0774829163"); await sleep(1200); assert.equal((await drawn("mark")).length, 0);
+  },
   async "a text that is too long is not sent silently"() {
     await open("/"); await type("word ".repeat(4200)); await key("Enter");
     assert.match(await dialog(), /longer than 20,000/);
@@ -237,12 +300,14 @@ Object.assign(online, {
 let failed = 0;
 const run = async (tests) => {
   for (const [name, test] of Object.entries(tests)) {
+    if (!name.includes(arg("--only") ?? "")) continue;
     try { await test(); console.log("PASS", name); } catch (e) { failed++; console.log("FAIL", name, String(e.message).slice(0, 400)); }
   }
 };
 try {
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-  if (await fetch("http://127.0.0.1:8765/health").then(() => true, () => false)) throw new Error("port 8765 is in use: stop the service first");
+  const running = await fetch("http://127.0.0.1:8765/health").then((r) => r.json(), () => null);
+  if (running && !process.argv.includes("--running")) throw new Error("port 8765 is in use: stop the service first, or use --running");
   const { id } = await cdp("Extensions.loadUnpacked", { path: join(ROOT, "chrome-extension") });
   console.log("extension loaded:", id, "in", BROWSER);
   const { targetId } = await cdp("Target.createTarget", { url: "about:blank" });
@@ -256,8 +321,9 @@ try {
   await tab("Page.enable"); await tab("DOM.enable"); await tab("Runtime.enable");
   await tab("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
 
-  await run(offline);
-  service = spawn(PYTHON, ["-m", "backend.app"], { cwd: ROOT, stdio: "ignore" });
+  if (running) console.log("SKIP service not running: using the service that runs already", JSON.stringify(running.versions));
+  else await run(offline);
+  service = running ? null : spawn(PYTHON, ["-m", "backend.app"], { cwd: ROOT, stdio: "ignore" });
   await until(() => fetch("http://127.0.0.1:8765/health").then((r) => r.ok, () => false), "the service", 60000);
   await run(online);
 
@@ -273,7 +339,10 @@ try {
       await until(() => js(`document.getElementById("state").textContent==="● "+${JSON.stringify(t.popup_on)}`), "its new language");
       await shot(`popup_${language}`);
       await tab("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
-      await open("/rich"); await sleep(100); await type(TEXT); await key("Enter");
+      await open("/rich"); await sleep(100); await type(TEXT);
+      await pointAt((await marked(3))[0]);
+      assert.ok(textOf(await until(async () => (await drawn("tip"))[0], "the popup")).includes(t.level_stop), `${language}: popup`);
+      await shot(`live_${language}`); await move(5, 5); await key("Enter");
       const seen = await dialog();
       for (const part of [t.ticked, t.preview, t.reread, t.edit, t.send, t.level_stop, "1990-09-04", MASKED]) assert.ok(seen.includes(part), `${language}: ${part}`);
       if (language !== "en") assert.doesNotMatch(seen.replace(/Kamal Perera|902483459V|0774829163|NIC|CVV|mage nama|eka|call|NAME_1|PHONE_1/g, ""), /[A-Za-z]{2,}/);

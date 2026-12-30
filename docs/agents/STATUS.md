@@ -27,8 +27,15 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 15 | Explained warnings and masking (L3, `src/detect/warn.py` 1.1) | **done** in English, Sinhala and Tamil; the Sinhala and Tamil texts are **needs_review** (section "Warnings in Sinhala and Tamil") |
 | 15a | SHAP: on a click in the app, and a study on validate | **done** |
 | 16 | FastAPI backend (`backend/app.py`, API 1.2) | **done** |
-| 16a | Chrome extension (`chrome-extension/` 0.3.0, chatgpt.com only) | **done**, tested on test pages; the user reports that it works on the real ChatGPT |
+| 16a | Chrome extension (`chrome-extension/` 0.4.0, chatgpt.com only) | **done**, with marks while typing, tested on test pages; the user reports that it works on the real ChatGPT |
 | 17 | User study; implicit PII (build it or name it as future work) | not started, not decided |
+
+## Marks while typing, 2026-12-30
+
+- Asked for by the user: values are marked in the message box while typing, and the mouse over a mark shows value, level and one sentence, in the
+  chosen language. No new texts. Red = stop, orange = careful, dotted blue = notice. Up to 2,000 characters.
+- The text now goes to the local service while typing too, not only before sending. It still never leaves the PC and is not logged.
+- The model, rules and masks did not change, so the final test score stays valid. Tested on test pages; the user reports that it works on the real ChatGPT page.
 
 ## Warnings in Sinhala and Tamil, 2026-12-30
 

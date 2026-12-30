@@ -7,7 +7,7 @@
 // the masked text.
 
 (() => {
-  const BOX = '#prompt-textarea, form textarea, form [contenteditable="true"]';
+  const { BOX, text: read } = PII;
   const ANY_BOX = 'textarea, [contenteditable="true"]';
   const PASS_FOR = 5000;                             // ms in which an accepted text may go: Enter can lead to a click and a submit
 
@@ -17,7 +17,6 @@
   let busy = false;
   let passed = { text: null, until: 0 };
 
-  const read = (box) => (box instanceof HTMLTextAreaElement ? box.value : PII.read(box).text);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const mayGo = (text) => passed.text !== null && Date.now() < passed.until && PII.same(text, passed.text);
 

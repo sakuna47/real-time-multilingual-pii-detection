@@ -39,6 +39,15 @@ def test_what_is_ticked_at_first():
     assert core(code, ["notice", "notice"]) == [] and core(code, ["careful", "notice"]) == [0, 1]
 
 
+def test_marks_follow_the_typing():
+    text = "call 0774829163 or a@b.lk"
+    items = [{"id": 1, "spans": [[5, 15]]}, {"id": 2, "spans": [[19, 25]]}]
+    changed = {"please " + text: ["0774829163", "a@b.lk"], text + " now": ["0774829163", "a@b.lk"], "call 0774829163 and a@b.lk": ["0774829163", "a@b.lk"],
+               "call 077482916 or a@b.lk": ["a@b.lk"], "call 07748X29163 or a@b.lk": ["a@b.lk"], "call  or a@b.lk": ["a@b.lk"], text: ["0774829163", "a@b.lk"], "": []}
+    out = core("d.after.map((t) => PII.follow(d.items, d.text, t).flatMap((i) => i.spans.map(([a, b]) => t.slice(a, b))))", {"items": items, "text": text, "after": list(changed)})
+    assert out == list(changed.values())
+
+
 def test_extension_and_service_fit_together():
     m = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
     service = f"http://{b.HOST}:{b.PORT}"
