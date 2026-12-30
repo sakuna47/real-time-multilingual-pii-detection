@@ -24,11 +24,20 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 12 | Label set v2 (BANK_ACCOUNT, CREDIT_CARD, VEHICLE_NUMBER): code, tests, re-import, DeepSeek run, checks, splits | **done**; 1,974 v2 records **not human-reviewed yet** (sheet `data/review/v2_types.html`) |
 | 13 | Human check of the test labels, freeze, one final test score | answers applied 2026-12-30 (216 of 2,930 test prompts human-checked, with labels shown); **frozen and scored once: F1 .963** (section "Final test score") |
 | 14 | Faster inference without a GPU (target p95 under 200 ms) | **set aside by the user** (a typical check is hardly noticeable); p95 now 270 to 530 ms |
-| 15 | Explained warnings and masking (L3, `src/detect/warn.py` 1.0) | **done** in English; Sinhala/Tamil texts not started |
+| 15 | Explained warnings and masking (L3, `src/detect/warn.py` 1.1) | **done** in English, Sinhala and Tamil; the Sinhala and Tamil texts are **needs_review** (section "Warnings in Sinhala and Tamil") |
 | 15a | SHAP: on a click in the app, and a study on validate | **done** |
-| 16 | FastAPI backend (`backend/app.py`, API 1.0) | **done** |
-| 16a | Chrome extension (`chrome-extension/` 0.2.0, chatgpt.com only) | **done**, tested on test pages; the user reports that it works on the real ChatGPT |
+| 16 | FastAPI backend (`backend/app.py`, API 1.2) | **done** |
+| 16a | Chrome extension (`chrome-extension/` 0.3.0, chatgpt.com only) | **done**, tested on test pages; the user reports that it works on the real ChatGPT |
 | 17 | User study; implicit PII (build it or name it as future work) | not started, not decided |
+
+## Warnings in Sinhala and Tamil, 2026-12-30
+
+- 122 texts per language, written by the agent, **not yet checked by a native speaker** (`needs_review`). Check pages:
+  `data/review/warning_texts/sinhala_texts_check.html` and `tamil_texts_check.html`; answers go in with `src.validate.warning_texts apply`.
+- The language is chosen in the small window of the extension; English is the default. Only words change: detection, levels and masks are the same,
+  so the final test score stays valid.
+- Checked: English warnings are the same as before on all validate prompts (one reason, "part of a longer number", now has a plain sentence);
+  271 tests; 20 of 20 browser tests, one of them goes through all three languages. Not tried on the real ChatGPT page.
 
 ## Data that exists
 

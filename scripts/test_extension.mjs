@@ -6,7 +6,7 @@
 // service itself, after testing what happens without it. Needs Node 22+ and the model in data/models/xlmr_b3.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import assert from "node:assert/strict";
@@ -263,7 +263,32 @@ try {
 
   await tab("Fetch.disable");
   await tab("Page.navigate", { url: `chrome-extension://${id}/popup.html` });
-  await run({ async "the small window of the extension shows that the service runs"() { await until(() => js(`document.getElementById("state")?.textContent==="● Running"`), "Running"); assert.equal(await js(`document.getElementById("command").offsetParent`), null); await shot("popup"); } });
+  await run({ async "Sinhala and Tamil: chosen in the small window, used in the warning, the masks stay"() {
+    const texts = JSON.parse(readFileSync(join(ROOT, "chrome-extension/texts.js"), "utf8").replace("globalThis.PII_TEXTS = ", "").trim().replace(/;$/, ""));
+    for (const language of ["si", "ta", "en"]) {
+      const t = texts[language];
+      await tab("Fetch.disable"); await tab("Page.navigate", { url: `chrome-extension://${id}/popup.html` });
+      await until(() => js(`document.getElementById("state")?.textContent.startsWith("●")`), "the small window");
+      await js(`(()=>{const s=document.getElementById("language");s.value="${language}";s.dispatchEvent(new Event("change"))})()`);
+      await until(() => js(`document.getElementById("state").textContent==="● "+${JSON.stringify(t.popup_on)}`), "its new language");
+      await shot(`popup_${language}`);
+      await tab("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+      await open("/rich"); await sleep(100); await type(TEXT); await key("Enter");
+      const seen = await dialog();
+      for (const part of [t.ticked, t.preview, t.reread, t.edit, t.send, t.level_stop, "1990-09-04", MASKED]) assert.ok(seen.includes(part), `${language}: ${part}`);
+      if (language !== "en") assert.doesNotMatch(seen.replace(/Kamal Perera|902483459V|0774829163|NIC|CVV|mage nama|eka|call|NAME_1|PHONE_1/g, ""), /[A-Za-z]{2,}/);
+      await shot(`warning_${language}`);
+      if (language === "si") {
+        await press(t.why);
+        await until(async () => textOf((await ours("DIALOG"))[0]).includes(t.why_points), "the words", 30000);
+        await sleep(150); await shot("shap_si");
+      }
+      await press(t.mask);
+      await until(async () => (await sent()).length, "sent");
+      assert.deepEqual(await sent(), [MASKED]);
+    }
+    await tab("Fetch.disable"); await tab("Page.navigate", { url: `chrome-extension://${id}/popup.html` });
+  }, async "the small window of the extension shows that the service runs"() { await until(() => js(`document.getElementById("state")?.textContent==="● Running"`), "Running"); assert.equal(await js(`document.getElementById("command").offsetParent`), null); await shot("popup"); } });
 } catch (e) { failed++; console.log("FAIL", e.message); } finally {
   service?.kill();
   await Promise.race([cdp("Browser.close").catch(() => {}), sleep(3000)]);

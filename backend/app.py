@@ -4,7 +4,7 @@
     python -m backend.app --regex-only             # without the language model: names, addresses, passwords are not found
 
     GET  /health   {status, model, complete, max_chars, versions}
-    POST /detect   {"text": "...", "personal": false}
+    POST /detect   {"text": "...", "personal": false, "language": "en"}      en, si or ta: the language of the warning, not of the text
          -> the warning of src/detect/warn.py (level, title, summary, together, items) and
             items[].mask   the mask of this value, such as "[NAME_1]"
             masked         the text with every value masked
@@ -40,7 +40,7 @@ from collections.abc import Callable
 from bisect import bisect_right
 from dataclasses import replace
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -53,9 +53,9 @@ from src.common.paths import path
 from src.detect.explain import EXPLAIN_VERSION, Explainer, can_explain
 from src.detect.merge import MERGE_VERSION, Detector
 from src.detect.regex_engine import Detection
-from src.detect.warn import WARN_VERSION, mask, tags, warn
+from src.detect.warn import LANGUAGES, WARN_VERSION, decoded, mask, say, tags, warn
 
-API_VERSION = "1.1"
+API_VERSION = "1.2"
 HOST, PORT = "127.0.0.1", 8765
 MAX_CHARS = 20_000
 EXTENSIONS = r"chrome-extension://[a-p]{32}"
@@ -120,6 +120,7 @@ def _no_broken_halves(value):
 class Prompt(BaseModel):
     text: Annotated[str, BeforeValidator(_no_broken_halves)]
     personal: StrictBool = False
+    language: Literal[LANGUAGES] = "en"
 
 
 class Question(BaseModel):
@@ -127,23 +128,23 @@ class Question(BaseModel):
     start: StrictInt
 
 
-def check(detector, text: str, personal: bool = False) -> dict:
+def check(detector, text: str, personal: bool = False, language: str = "en") -> dict:
     """The answer of POST /detect for one text."""
     began = time.perf_counter()
     found = find(detector, text)
     ms = round((time.perf_counter() - began) * 1000, 1)
-    answer, names, at = warn(found), tags(text, found), utf16(text)
-    decoded = {d.start: d.decoded for d in found if d.decoded}
+    answer, names, at = warn(found, language=language), tags(text, found), utf16(text)
+    says = {d.start: decoded(d, language) for d in found if d.decoded}
     explainable = {d.start for d in found if can_explain(d)}
     for item in answer["items"]:
         first = item["spans"][0][0]
         item["mask"] = names[first]
         item["explainable"] = first in explainable
-        if personal and first in decoded:
-            item["decoded"] = decoded[first]
+        if personal and first in says:
+            item["decoded"] = says[first]
         item["spans"] = [[at[a], at[b]] for a, b in item["spans"]]
     complete = detector.tagger is not None
-    return {**answer, "masked": mask(text, found)[0], "complete": complete, "note": "" if complete else REGEX_ONLY, "ms": ms}
+    return {**answer, "masked": mask(text, found)[0], "complete": complete, "note": "" if complete else say(language, REGEX_ONLY), "ms": ms}
 
 
 def explain(detector, explainer, text: str, start: int, lock=None) -> dict | None:
@@ -206,7 +207,7 @@ def create_app(detector, model: str | None = None, origin: str | None = None) ->
         not_too_long(prompt.text)
         try:
             with one_at_a_time:
-                return check(detector, prompt.text, prompt.personal)
+                return check(detector, prompt.text, prompt.personal, prompt.language)
         except Exception as e:  # noqa: BLE001
             log.error("detection failed: %s", type(e).__name__)      # the message of an error can hold the text
         raise HTTPException(500, {"error": "failed", "message": "The text could not be checked."})

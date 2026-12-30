@@ -81,7 +81,7 @@ Token classifier for the 12 `XLMR_LABELS` (BIO, 25 classes) on `FacebookAI/xlm-r
 - `errors.py` explains mistakes from saved predictions: wrong edges, wrong type, look-alike, not labelled; also word- and
   prompt-level accuracy and false-flag rate.
 
-## Detection service (`backend/app.py`, API 1.1)
+## Detection service (`backend/app.py`, API 1.2)
 
 Loads `Detector` once and answers `GET /health` and `POST /detect` on 127.0.0.1:8765. The answer is `warn(...)` plus `items[].mask`, `masked`,
 `complete`, `note` and `ms`. The extension can mask only some values itself: replace `items[].spans` by `items[].mask`.
@@ -90,7 +90,15 @@ Loads `Detector` once and answers `GET /health` and `POST /detect` on 127.0.0.1:
 - Refuses website origins (403), other host names (400) and more than 20,000 characters (413). A content script has the origin of the website, so
   **the extension must call from its service worker**.
 - Never logs text; errors name only the kind of error. No `/docs` page, because it loads code from the internet.
+- `language` (`en`, `si`, `ta`) is the language of the warning, not of the message. It never changes detection, levels or masks.
 - `complete: false` and a `note` when it runs with `--regex-only`. Without a model and without that flag it does not start.
+
+## Languages of the warning
+
+- Whole sentences are translated, then `{1}` and `{2}` are filled in (`say` in `warn.py`, `PII.t` in `core.js`). A missing text falls back to English.
+- Sentences of `warn.py`: `resources/warnings/si.json`, `ta.json`; the key is the English sentence, so a changed English sentence needs its key changed
+  too (`tests/test_warn.py` fails otherwise). Texts of the window: `chrome-extension/texts.js`. Place names in area codes stay in English letters.
+- `review` in `si.json` / `ta.json` covers both files: `needs_review` until a native speaker has read all 122 texts (`src/validate/warning_texts.py`).
 
 ## SHAP on request (`src/detect/explain.py` 1.0)
 
@@ -100,7 +108,7 @@ Loads `Detector` once and answers `GET /health` and `POST /detect` on 127.0.0.1:
 - `shap.PermutationExplainer`, 3 rounds, fixed seed. Only for answers with XLM-R (`items[].explainable`); a rule is its own reason.
 - The lock is taken per batch, so a normal check can go in between.
 
-## Chrome extension (`chrome-extension/`, 0.2.0)
+## Chrome extension (`chrome-extension/`, 0.3.0)
 
 | File | Job |
 |---|---|
@@ -108,9 +116,10 @@ Loads `Detector` once and answers `GET /health` and `POST /detect` on 127.0.0.1:
 | `dialog.js` | The warning, in a closed shadow root, built without HTML strings; only real clicks count |
 | `core.js` | Mask and text functions without page state; `read` maps a rich-text box to text and back |
 | `background.js` | The only part that talks to the service |
-| `popup.*` | Is the service running? |
+| `texts.js` | Every text of the window and the popup in English, Sinhala and Tamil |
+| `popup.*` | Is the service running? The language of the warnings |
 
-- Only permission: `http://127.0.0.1:8765`. Works on `https://chatgpt.com` only. Stores nothing.
+- Permissions: `http://127.0.0.1:8765`, and `storage` for the chosen language, the only thing it stores. Works on `https://chatgpt.com` only.
 - **Never sends silently**: service off, text over 20,000 characters or an error -> the user decides. After masking it is only sent if the box holds
   exactly the masked text (`replace`); otherwise the masked text is shown for copying.
 - An accepted text may go for 5 seconds, because one Enter can lead to a click and a submit.
@@ -167,5 +176,5 @@ disk and is copied to Drive every 5 minutes by `src/common/colab.py`).
 
 ## Tests
 
-`tests/test_*.py` (262 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
+`tests/test_*.py` (271 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
 translation engine, validation/splits/negatives, L1 regex engine. Run with the venv Python; pytest is not installed.

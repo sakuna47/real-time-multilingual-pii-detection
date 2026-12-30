@@ -33,12 +33,13 @@
     footer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding: 12px 20px; border-top: 1px solid var(--line) }
     button { padding: 9px 15px; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--ink); font-size: 14.5px; cursor: pointer }
     button.main { background: var(--main); border-color: var(--main); color: var(--bg); font-weight: 600 }
+    footer button:lang(ta) { padding: 9px 11px; font-size: 13.5px }                /* long words: three buttons in one row */
     button:disabled { opacity: .5; cursor: default }
     button:focus-visible, input:focus-visible { outline: 3px solid var(--main); outline-offset: 2px }
     .toast { position: fixed; z-index: 2147483647; left: 50%; bottom: 110px; transform: translateX(-50%); max-width: min(520px, calc(100vw - 24px)); padding: 10px 16px;
              border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font-size: 14px; box-shadow: 0 4px 18px #0004 }`;
   const TOO_FAST = 400;                              // ms in which a second Enter still belongs to the message, not to this window
-  const LEVEL = { stop: "Stop", careful: "Careful", notice: "Notice" };
+  const { t } = PII;
 
   const el = (name, props = {}, ...children) => {
     const node = Object.assign(document.createElement(name), props);
@@ -64,6 +65,7 @@
     return new Promise((resolve) => {
       const dialog = el("dialog");
       dialog.style.setProperty("--level", `var(--${level})`);
+      dialog.lang = PII.language;
       dialog.setAttribute("aria-label", title);
       const host = mount(dialog);
       const opened = performance.now();
@@ -85,16 +87,16 @@
   // The button "Which words mattered?" and its answer. SHAP takes seconds, so it only runs on a click.
   function why(text, item, explain) {
     const place = el("div");
-    const button = el("button", { type: "button", className: "why", textContent: "Which words mattered?" });
+    const button = el("button", { type: "button", className: "why", textContent: t("why") });
     button.addEventListener("click", async (e) => {
       if (!e.isTrusted) return;
       button.disabled = true;
-      button.textContent = "Working, a few seconds…";
+      button.textContent = t("why_working");
       const answer = await explain(item.spans[0][0]);
       if (answer.error) {
         button.disabled = false;
-        button.textContent = "Which words mattered?";
-        return place.replaceChildren(el("p", { className: "soft", textContent: answer.message }));
+        button.textContent = t("why");
+        return place.replaceChildren(el("p", { className: "soft", textContent: PII.problem(answer, true) }));
       }
       const points = (share) => `${share > 0 ? "+" : "−"}${Math.round(Math.abs(share) * 100)}`;
       const words = PII.shares(text, answer).map((p) => {
@@ -106,7 +108,7 @@
       const top = PII.shares(text, answer).filter((p) => p.weight).sort((a, b) => b.weight - a.weight).slice(0, 4);
       const box = el("div", { className: "shap" }, el("strong", {}, PII.verdict(answer)), el("div", { className: "words" }, ...words),
         el("p", {}, top.map((p) => `${p.text} ${points(p.share)}`).join(" · ")),
-        el("p", { className: "soft" }, "Points out of 100. Filled = for this answer, dashed line = against it. It shows what moved the language model, not that the answer is right."));
+        el("p", { className: "soft" }, t("why_points")));
       box.setAttribute("role", "status");
       button.remove();
       place.replaceChildren(box);
@@ -129,27 +131,27 @@
       const box = el("input", { type: "checkbox", id: `i${i}`, checked: chosen.has(i) });
       box.addEventListener("change", () => { chosen[box.checked ? "add" : "delete"](i); show(); });
       return el("div", { className: "item" }, box, el("div", {},
-        el("label", { htmlFor: `i${i}` }, value), el("span", { className: `tag ${item.level}`, textContent: LEVEL[item.level] }),
+        el("label", { htmlFor: `i${i}` }, value), el("span", { className: `tag ${item.level}`, textContent: t(`level_${item.level}`) }),
         el("p", {}, item.what),
-        el("ul", { className: "soft" }, ...item.why.map((w) => el("li", {}, w)), item.decoded ? el("li", {}, `It says: ${item.decoded}.`) : null),
+        el("ul", { className: "soft" }, ...item.why.map((w) => el("li", {}, w)), item.decoded ? el("li", {}, t("says", item.decoded)) : null),
         el("p", { className: "soft" }, `${item.risk} ${item.advice}`),
         item.explainable ? why(text, item, explain) : null));
     });
     show();
     const gentle = chosen.size === 0;
     const answer = await open(found.level, found.title, [el("p", {}, found.summary), found.together ? el("p", {}, found.together) : null],
-      [found.note ? el("p", { className: "soft", textContent: found.note }) : null, el("p", { className: "soft", textContent: "Ticked values are masked." }),
-        ...items, el("h2", { textContent: "With the ticked values masked" }), preview,
-        el("p", { className: "soft", textContent: "The check can miss something. Read your message once more." })],
-      [["edit", "Edit message"], ["send", "Send as it is", gentle], ["mask", "Mask and send", !gentle]],
+      [found.note ? el("p", { className: "soft", textContent: found.note }) : null, el("p", { className: "soft", textContent: t("ticked") }),
+        ...items, el("h2", { textContent: t("preview") }), preview,
+        el("p", { className: "soft", textContent: t("reread") })],
+      [["edit", t("edit")], ["send", t("send"), gentle], ["mask", t("mask"), !gentle]],
       (made) => { buttons = made; show(); });
     return { answer, chosen };
   }
 
   // Something kept the message from being checked or masked. -> "edit" | "send"
   function problem(title, message, { copy = "", send = true } = {}) {
-    return open("careful", title, [el("p", {}, message)], copy ? [el("h2", { textContent: "Copy this text" }), el("pre", { textContent: copy })] : [],
-      [["edit", "Go back", true], ...(send ? [["send", "Send without a check"]] : [])]);
+    return open("careful", title, [el("p", {}, message)], copy ? [el("h2", { textContent: t("copy") }), el("pre", { textContent: copy })] : [],
+      [["edit", t("back"), true], ...(send ? [["send", t("unchecked")]] : [])]);
   }
 
   function toast(message, ms) {

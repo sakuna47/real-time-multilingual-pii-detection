@@ -1,6 +1,19 @@
 // Text and mask functions without any page or browser state, so they can be tested alone.
 
 globalThis.PII = {
+  language: "en",                                    // of the window, not of the message. Chosen in the popup
+
+  // A text of the window, with the values in place of {1}, {2}. English when it is missing in this language.
+  t(key, ...values) {
+    const text = PII_TEXTS[PII.language]?.[key] ?? PII_TEXTS.en[key] ?? "";
+    return text.replace(/\{(\d)\}/g, (_, n) => values[n - 1]);
+  },
+
+  // An error of the service or of the extension. `explaining` = the question was which words mattered.
+  problem({ error, message }, explaining = false) {
+    return PII.t(explaining && error === "failed" ? "error_explain" : `error_${error}`) || message || PII.t("error_failed");
+  },
+
   // Chrome writes some spaces as non-breaking ones in rich-text boxes: they count as the same text.
   same: (a, b) => a.replaceAll("\u00a0", " ") === b.replaceAll("\u00a0", " "),
 
@@ -40,9 +53,9 @@ globalThis.PII = {
   // One sentence: did the value itself decide, or the words around it?
   verdict(answer) {
     const [value, words] = [answer.value.share, answer.words.reduce((sum, w) => sum + w.share, 0)];
-    if (value >= 2 * Math.abs(words)) return "The value itself decided. The words around it changed little.";
-    if (words >= 2 * Math.abs(value)) return "The words around it decided, more than the value itself.";
-    return "The value and the words around it decided together.";
+    if (value >= 2 * Math.abs(words)) return PII.t("verdict_value");
+    if (words >= 2 * Math.abs(value)) return PII.t("verdict_words");
+    return PII.t("verdict_both");
   },
 
   // The text of a rich-text box, and for every position in it the place in the page.

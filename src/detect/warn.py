@@ -18,18 +18,25 @@ A name together with two or more details of a person (`DETAILS`) is raised to st
 below. The reasons are the rule that matched and that the model recognised the type. They are true for this answer, but they do
 not say which words moved the model; that is studied offline with SHAP.
 
+Languages: warn(found, language="si"). The English sentences below are the keys of resources/warnings/si.json and ta.json. Whole
+sentences are translated, then {1} and {2} are filled in. A missing sentence stays English. Masks such as [NAME_1] never change.
+
 A warning holds no value from the text unless personal=True, so the default is safe to log.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import sys
+from functools import cache
 
+from ..common.paths import REPO_ROOT
 from .merge import type_of
 from .regex_engine import Detection
 
-WARN_VERSION = "1.0"
+WARN_VERSION = "1.1"
+LANGUAGES = ("en", "si", "ta")
 LEVELS = ("notice", "careful", "stop")
 SURE_MODEL, SURE_NUMBER = 0.99, 0.9          # score from which L2, and L1 for NIC and PHONE, is worded as sure
 DETAILS = {"PHONE", "EMAIL", "ADDRESS", "DOB"}
@@ -65,35 +72,59 @@ TYPES = {
 # the engine's reasons in plain words; "" = said elsewhere in the warning
 _PLAIN = [(re.compile(p), t) for p, t in (
     (r"the sentence supports it", "The language model recognises it too."),
-    (r"the sentence reads like (.+)", r"The language model recognises it as \1."),
+    (r"the sentence reads like (.+)", "The language model recognises it as {1}."),
     (r"a NIC reveals its holder's birth date and sex", ""),
     (r"matches the old NIC format", "It has the form of an old NIC: 9 digits and a letter, with a possible birth date."),
     (r"matches the new NIC format", "It has the form of a new NIC: 12 digits with a possible birth date."),
     (r"matches the email format", "It has the form of an email address."),
-    (r"matches the (IPv\d) address format", r"It has the form of an \1 address."),
-    (r"Sri Lankan mobile prefix (\d+)", r"It starts with \1, a Sri Lankan mobile code."),
-    (r"area code (\d+) \((.+)\)", r"It starts with \1, the area code of \2."),
+    (r"matches the (IPv\d) address format", "It has the form of an {1} address."),
+    (r"Sri Lankan mobile prefix (\d+)", "It starts with {1}, a Sri Lankan mobile code."),
+    (r"area code (\d+) \((.+)\)", "It starts with {1}, the area code of {2}."),
     (r"country code \+94", "It has the country code of Sri Lanka, +94."),
     (r"international number with a country code", "It has the form of an international phone number."),
-    (r"(.+) number range", r"It starts like a \1 card."),
+    (r"(.+) number range", "It starts like a {1} card."),
     (r"the check digit is correct", "Its check digit is correct, as on a real card."),
     (r"3-4 digits next to a card security code word", "It stands next to a word such as CVV."),
     (r"number plate format", "It has the form of a number plate."),
     (r"old 'Sri' number plate format", "It has the form of an old number plate with ශ්‍රී."),
-    (r"province code (\w+) \+ series \+ 4 digits", r"It has the form of a number plate from the province \1."),
+    (r"province code (\w+) \+ series \+ 4 digits", "It has the form of a number plate from the province {1}."),
     (r"chassis / VIN format", "It has the form of a chassis number."),
     (r"chassis number in the same row", "A chassis number stands in the same row."),
-    (r"(\S+) word nearby", r'A word about "\1" is near it.'),
-    (r"but the words before it suggest (.+)", r"But the words before it suggest \1."),
+    (r"(\S+) word nearby", 'A word about "{1}" is near it.'),
+    (r"but the words before it suggest (.+)", "But the words before it suggest {1}."),
+    (r"but it is part of a longer number", "But it is part of a longer number."),
 )]
 
 
-def plain(reason: str) -> str | None:
+_DECODED = re.compile(r"birth date (\S+), sex (female|male)")
+
+
+@cache
+def texts(language: str) -> dict[str, str]:
+    """{English sentence: the same in `language`}"""
+    if language not in LANGUAGES:
+        raise ValueError(f"language must be one of {LANGUAGES}")
+    return {} if language == "en" else json.loads((REPO_ROOT / "resources" / "warnings" / f"{language}.json").read_text(encoding="utf-8"))["texts"]
+
+
+def say(language: str, text: str, *values: str) -> str:
+    """`text` in this language, with the values (translated too when they are known words) in place of {1}, {2}."""
+    t = texts(language)
+    return re.sub(r"\{(\d)\}", lambda m: t.get(v := values[int(m[1]) - 1], v), t.get(text, text))
+
+
+def plain(reason: str, language: str = "en") -> str | None:
     """The reason in plain words, "" if it is not repeated here, None if it is unknown."""
     for pattern, text in _PLAIN:
         if m := pattern.fullmatch(reason):
-            return m.expand(text)
+            return say(language, text, *m.groups())
     return None
+
+
+def decoded(d: Detection, language: str = "en") -> str:
+    """What a NIC reveals. Personal data."""
+    m = _DECODED.fullmatch(d.decoded or "")
+    return say(language, f"birth date {{1}}, sex {m[2]}", m[1]) if m else d.decoded or ""
 
 
 def kind_of(d: Detection) -> str:
@@ -121,40 +152,43 @@ def groups(found: list[Detection]) -> list[list[Detection]]:
     return list(out.values())
 
 
-def _join(words: list[str]) -> str:
-    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+def _names(kinds: list[str], language: str) -> str:
+    """The kinds as one list: a phone number, an address and a date of birth."""
+    words = [say(language, TYPES[k][1]) for k in kinds]
+    return words[0] if len(words) == 1 else say(language, "{1} and {2}", ", ".join(words[:-1]), words[-1])
 
 
-def _item(group: list[Detection], personal: bool) -> dict:
+def _item(group: list[Detection], personal: bool, language: str) -> dict:
     best = max(group, key=lambda d: (is_sure(d), d.score))
     kind, sure = kind_of(best), is_sure(best)
     level, name, _, risk, advice = TYPES[kind]
-    why = [w for r in best.reasons if (w := plain(r) if plain(r) is not None else r)]
+    why = [w for r in best.reasons if (w := r if (p := plain(r, language)) is None else p)]
     item = {"type": kind, "level": level, "sure": sure, "spans": [[d.start, d.end] for d in group],
-            "what": f"This looks like {name}." if sure else f"This could be {name}, but it is not certain.",
-            "why": why, "risk": risk, "advice": advice}
+            "what": say(language, "This looks like {1}." if sure else "This could be {1}, but it is not certain.", name),
+            "why": why, "risk": say(language, risk), "advice": say(language, advice)}
     if personal:
         item["value"] = best.value
         if best.decoded:
-            item["risk"] += f" This one says: {best.decoded}."
+            item["risk"] += " " + say(language, "This one says: {1}.", decoded(best, language))
     return item
 
 
-def warn(found: list[Detection], personal: bool = False) -> dict:
+def warn(found: list[Detection], personal: bool = False, language: str = "en") -> dict:
     """The warning for one prompt. `level` is None when there is nothing to say."""
-    items = [_item(g, personal) for g in groups(found)]
+    items = [_item(g, personal, language) for g in groups(found)]
     if not items:
-        return {"version": WARN_VERSION, "level": None, "title": "", "summary": "No personal data found.", "together": "", "items": []}
+        return {"version": WARN_VERSION, "level": None, "title": "", "summary": say(language, "No personal data found."), "together": "", "items": []}
     kinds = list(dict.fromkeys(i["type"] for i in items))
     level = max((i["level"] for i in items), key=LEVELS.index)
     together, details = "", [k for k in kinds if k in DETAILS]
     if "PERSON" in kinds and len(details) >= 2:
         level = "stop"
-        together = f"A name with {_join([TYPES[k][1] for k in details])} can point to one person."
+        together = say(language, "A name with {1} can point to one person.", _names(details, language))
     items.sort(key=lambda i: (-LEVELS.index(i["level"]), i["spans"][0][0]))
-    names = _join([TYPES[k][1] for k in dict.fromkeys(i["type"] for i in items)])
-    return {"version": WARN_VERSION, "level": level, "title": TITLES[level], "together": together,
-            "summary": f"Your message {'seems to contain' if any(i['sure'] for i in items) else 'may contain'} {names}.", "items": items}
+    names = _names(list(dict.fromkeys(i["type"] for i in items)), language)
+    summary = "Your message seems to contain {1}." if any(i["sure"] for i in items) else "Your message may contain {1}."
+    return {"version": WARN_VERSION, "level": level, "title": say(language, TITLES[level]), "together": together,
+            "summary": say(language, summary, names), "items": items}
 
 
 def tags(text: str, found: list[Detection]) -> dict[int, str]:

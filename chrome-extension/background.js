@@ -16,17 +16,16 @@ async function ask(path, body) {
     });
   } catch (e) {
     return e.name === "TimeoutError"
-      ? { error: "slow", message: "The check took too long." }
-      : { error: "offline", message: "The checking service is not running on this computer." };
+      ? { error: "slow" } : { error: "offline" };
   }
   const answer = await response.json().catch(() => null);
   if (response.ok && answer) return answer;
-  return { error: answer?.error ?? "failed", message: answer?.message ?? "The text could not be checked." };
+  return { error: answer?.error ?? "failed", message: answer?.message };
 }
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return;
-  if (message?.type === "detect") ask("/detect", { text: String(message.text), personal: true }).then(reply);
+  if (message?.type === "detect") ask("/detect", { text: String(message.text), personal: true, language: message.language }).then(reply);
   else if (message?.type === "explain") ask("/explain", { text: String(message.text), start: message.start }).then(reply);
   else if (message?.type === "health") ask("/health").then(reply);
   else return;

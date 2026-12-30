@@ -11,6 +11,9 @@
   const ANY_BOX = 'textarea, [contenteditable="true"]';
   const PASS_FOR = 5000;                             // ms in which an accepted text may go: Enter can lead to a click and a submit
 
+  chrome.storage.local.get("language").then(({ language }) => { PII.language = language ?? "en"; });
+  chrome.storage.onChanged.addListener(({ language }) => { if (language) PII.language = language.newValue ?? "en"; });
+
   let busy = false;
   let passed = { text: null, until: 0 };
 
@@ -64,23 +67,23 @@
 
   async function ask(message) {
     try {
-      return (await chrome.runtime.sendMessage(message)) ?? { error: "failed", message: "The text could not be checked." };
+      return (await chrome.runtime.sendMessage(message)) ?? { error: "failed" };
     } catch {
-      return { error: "reload", message: "The extension was updated. Reload this page, then send again." };
+      return { error: "reload" };
     }
   }
 
   async function review(box, repeat) {
     const text = read(box);
-    const slow = setTimeout(() => { hide = PIIDialog.toast("Checking for personal data…"); }, 250);
+    const slow = setTimeout(() => { hide = PIIDialog.toast(PII.t("checking")); }, 250);
     let hide = () => {};
-    const found = await ask({ type: "detect", text });
+    const found = await ask({ type: "detect", text, language: PII.language });
     clearTimeout(slow);
     hide();
 
     let wanted = text;
     if (found.error) {
-      if (await PIIDialog.problem("Your message was not checked", found.message) === "edit") return box.focus();
+      if (await PIIDialog.problem(PII.t("not_checked"), PII.problem(found)) === "edit") return box.focus();
     } else if (found.items.length) {
       const { answer, chosen } = await PIIDialog.warning(text, found, (start) => ask({ type: "explain", text, start }));
       if (answer === "edit") return box.focus();
@@ -89,7 +92,7 @@
         const edits = PII.edits(found.items, chosen);
         wanted = PII.apply(text, edits);
         if (!await replace(box, edits, wanted)) {
-          await PIIDialog.problem("The message could not be masked", "It was not sent. Put this text in the message box yourself.", { copy: wanted, send: false });
+          await PIIDialog.problem(PII.t("not_masked"), PII.t("not_masked_more"), { copy: wanted, send: false });
           return box.focus();
         }
       }
@@ -100,7 +103,7 @@
     repeat();
   }
 
-  const changed = () => PIIDialog.toast("Your message changed during the check. Send it again.", 5000);
+  const changed = () => PIIDialog.toast(PII.t("changed"), 5000);
 
   // -> true when the event was stopped
   function hold(event, box, repeat) {
@@ -111,7 +114,7 @@
     if (busy) return true;
     busy = true;
     review(box, repeat)
-      .catch(() => PIIDialog.problem("Your message was not checked", "Something went wrong in the extension. The message was not sent.", { send: false }))
+      .catch(() => PIIDialog.problem(PII.t("not_checked"), PII.t("broken"), { send: false }))
       .finally(() => { busy = false; });
     return true;
   }

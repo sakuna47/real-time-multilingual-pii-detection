@@ -117,6 +117,16 @@ def test_values_only_as_asked():
     assert "1990" in nic["decoded"]
 
 
+def test_the_language_changes_only_the_words():
+    en, si = ask(TEXT, Names("Kamal"), personal=True), ask(TEXT, Names("Kamal"), personal=True, language="si")
+    assert en == {**ask(TEXT, Names("Kamal"), personal=True, language="en"), "ms": en["ms"]}
+    assert (en["masked"], en["level"], [i["mask"] for i in en["items"]]) == (si["masked"], si["level"], [i["mask"] for i in si["items"]])
+    assert en["title"] != si["title"] and "1990-09-04" in si["items"][0]["decoded"] and "sex" not in si["items"][0]["decoded"]
+    assert ask("rice", language="ta")["note"] not in ("", b.REGEX_ONLY)
+    r = client().post("/detect", json={"text": "secret77", "language": "fr"})
+    assert r.status_code == 422 and "secret77" not in r.text
+
+
 def test_bad_requests_do_not_repeat_the_text():
     c = client()
     for r in (c.post("/detect", json={"txt": "secret77"}), c.post("/detect", json={"text": ["secret77"]}), c.post("/detect", content="secret77"),

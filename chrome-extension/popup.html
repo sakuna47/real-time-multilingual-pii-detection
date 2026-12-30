@@ -3,14 +3,17 @@
 <title>PII warning</title>
 <style>
   :root { color-scheme: light dark }
-  body { width: 290px; margin: 14px; font: 14px/1.45 system-ui, "Segoe UI", sans-serif }
+  body { width: 290px; margin: 14px; font: 14px/1.45 system-ui, "Segoe UI", "Nirmala UI", sans-serif }
   h1 { margin: 0 0 6px; font-size: 16px }
   p { margin: 6px 0 }
   code { display: block; padding: 7px 9px; border: 1px solid #8886; border-radius: 6px; user-select: all }
+  select { margin-top: 4px; padding: 5px 8px; font: inherit }
   code[hidden] { display: none }
 </style>
-<h1 id="state" role="status">Checking…</h1>
+<h1 id="state" role="status"></h1>
 <p id="more"></p>
 <code id="command" hidden>python -m backend.app</code>
-<p>Works on chatgpt.com. Attached files are not checked.</p>
-<script src="popup.js"></script>
+<p id="where"></p>
+<p><label for="language" id="choose"></label><br>
+<select id="language"><option value="en" lang="en">English</option><option value="si" lang="si">සිංහල</option><option value="ta" lang="ta">தமிழ்</option></select></p>
+<script src="texts.js"></script><script src="core.js"></script><script src="popup.js"></script>
