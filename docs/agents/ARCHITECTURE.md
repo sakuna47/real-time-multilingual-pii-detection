@@ -139,6 +139,7 @@ Loads `Detector` once and answers `GET /health` and `POST /detect` on 127.0.0.1:
 
 - EMAIL, CREDIT_CARD, VEHICLE_NUMBER: L1 decides. NIC, PHONE: L1 with a supporting word, else XLM-R must agree. IP_ADDRESS: XLM-R must agree.
 - BANK_ACCOUNT: XLM-R >= .5 with a word such as "account" near, >= .99 without, at most 15 digits. PASSWORD: >= .5 with a password word near.
+  Since engine 2.1 / merger 1.1 regex also finds simple passwords (letters and digits) named by a password word; XLM-R's edges win where it finds the whole one.
 - All other types: XLM-R >= .85. An XLM-R answer of NIC, PHONE or EMAIL without a valid format is dropped.
 - `evaluate_merge.py` scores regex, XLM-R (limit .9) and the merger from saved predictions; it has no option for the test split.
 
@@ -181,5 +182,5 @@ disk and is copied to Drive every 5 minutes by `src/common/colab.py`).
 
 ## Tests
 
-`tests/test_*.py` (272 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
+`tests/test_*.py` (275 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
 translation engine, validation/splits/negatives, L1 regex engine. Run with the venv Python; pytest is not installed.

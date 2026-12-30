@@ -68,6 +68,7 @@ py -m src.ner.errors data/splits/sri_lankan/dev.jsonl data/results/ner/predictio
 py -m src.ner.report        # EDA, preprocessing and results pages -> data/results/report/ (needs xlmr_b2 and xlmr_b3 predictions)
 .venv-baselines/Scripts/python.exe -m src.detect.baselines run gliner train validate validate_mixed   # own environment: requirements-baselines.txt
 py -m src.validate.refresh_test --check          # are the frozen test files unchanged?
+py -m src.detect.password_check                  # simple passwords with and without the rule, on made-up prompts (resources/checks/passwords.json)
 py -m src.detect.final_test report               # shows the final test score (made once, data/results/test/final.json)
 py -m src.detect.baselines compare validate validate_mixed --out data/results/baselines/report.json
 py -m src.validate.label_review                                      # test-set check pages -> data/review/test/

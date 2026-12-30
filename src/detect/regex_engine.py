@@ -17,7 +17,8 @@ Scores are hand-set bands, not probabilities:
 `detect` returns >= 0.5 by default; the span merger should ask for min_score=0 and let XLM-R decide the rest.
 
 Finds: ID_NUMBER (NIC_OLD, NIC_NEW), PHONE, EMAIL, IP_ADDRESS, CREDIT_CARD (NUMBER, CVV),
-VEHICLE_NUMBER (PLATE, CHASSIS). Labels and subtypes are those of docs/DATA_FORMAT.md.
+VEHICLE_NUMBER (PLATE, CHASSIS), and since 2.1 simple passwords (letters and digits) named by a password word. A password has
+no format, so this rule needs the word: "my password is kamal123". Labels and subtypes are those of docs/DATA_FORMAT.md.
 
 Offsets are code points into the text as given. `\\b` is not used: Sinhala and Tamil letters are word
 characters to Python, so `\\b` fails on "0771234567ට" where an ending is attached to the number.
@@ -37,9 +38,9 @@ from datetime import date
 from ..sl_gen.card import luhn_valid
 from ..sl_gen.nic import decode
 from ..sl_gen.phone import AREA_CODES, MOBILE_PREFIXES
-from .cues import CUES, follows, named, near
+from .cues import _WORD, CUES, follows, named, near
 
-ENGINE_VERSION = "2.0"
+ENGINE_VERSION = "2.1"
 CONFIRMED, POSSIBLE, DOUBTFUL = 0.95, 0.75, 0.4
 DEFAULT_MIN_SCORE = 0.5
 
@@ -445,9 +446,33 @@ def _vehicle(t: str):
     yield from _scan(PLATE_NUMERIC, t, weak)
 
 
+# What may stand between a password word and the password: "password eka thamai:". A line break only after a colon.
+_PW_LINK = re.compile(rf"[{_WORD}]*(?P<link>(?:[ \t:=*\"'`([>|-]|(?<=[:*])\n|(?<![A-Za-z{_WORD}])(?:is|now|still|to|eka|ekak|thamai|tamai|wenne|vandhu|vanthu"
+                      rf"|එක|එකක්|තමයි|වන|වන්නේ|වෙන්නේ|என்பது|வந்து|ஆன)(?![A-Za-z{_WORD}])){{1,12}})", re.I)
+# After the value only closing marks and then a space, or a Sinhala or Tamil ending: half of "PY65Hm!YpQ" must not pass for a password
+_PW_VALUE = re.compile(r"(?=[A-Za-z_]*[0-9])[A-Za-z0-9_]{4,64}(?=[.,;:!?]?[\"'`*)\]}|]*[.,;:!?]?(?:\s|$|</|\\n|[" + _WORD + "]))")
+_PW_NEW = re.compile(r"(?i)(?<![a-z])(?:chang|set|reset|updat)[a-z]*(?![a-z])[^.!?\n]{0,30}$")
+
+
+def _password(t: str):
+    """Passwords of letters and digits. Those with symbols are left to XLM-R, which was trained on them. One of letters only cannot be
+    told from the next word: "my password is wrong"."""
+    for cue in CUES["password"].finditer(t):
+        link = _PW_LINK.match(t, cue.end())
+        m = link and _PW_VALUE.match(t, link.end())
+        if not m or cue.group() == "PW" and re.fullmatch("[ -]", link["link"]):                 # "PW-9812" is a number plate
+            continue
+        said = re.search(r"[:=]|(?<![a-z])is(?![a-z])", link["link"], re.I)
+        if re.fullmatch(r"(?:19|20)[0-9]{2}", m.group()) and not said:                       # "password 2024 di change kala"
+            continue
+        if re.search(r"(?<![a-z])to(?![a-z])", link["link"], re.I) and not _PW_NEW.search(t, max(0, cue.start() - 50), cue.start()):
+            continue                                                                         # "send the password to 0771234567"
+        yield _hit(t, m.span(), "PASSWORD", None, 0.95, "password", "password word nearby")
+
+
 # ------------------------------------------------------------ public functions
 
-RULES = (_email, _card, _cvv, _nic, _phone, _ip, _vehicle)
+RULES = (_password, _email, _card, _cvv, _nic, _phone, _ip, _vehicle)
 
 
 def detect(text: str, min_score: float = DEFAULT_MIN_SCORE) -> list[Detection]:

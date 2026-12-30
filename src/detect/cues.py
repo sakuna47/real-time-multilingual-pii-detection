@@ -41,7 +41,7 @@ LATIN = {
                 r"|serial|model|parts?|quantity|qty|tickets?|coupons?|vouchers?|commit|hash",
     # other personal numbers that share a shape with a NIC, a phone or a plate
     "account": r"accounts?|a/c|acc(?:t)?|iban|ginum(?:a|e)?|giniuma?|kanakku|vangi kanakku",
-    "password": r"pass ?words?|passcodes?|passwd|pwd|pw",              # used by the merger only
+    "password": r"pass ?words?|passcodes?|passwd|pwd|pw",              # used by the merger and the password rule
 }
 NATIVE = {                         # regular expressions, matched only at the start of a word
     "nic": ["හැඳුනුම්පත", "හැදුනුම්පත", "ජාතික හැඳු", "அடையாள அட்டை", "அடையாள எண்", "தேசிய அடையாள"],
@@ -57,7 +57,7 @@ NATIVE = {                         # regular expressions, matched only at the st
     "document": ["ඉන්වොයිස", "රිසිට්", "ඇණවුම", "ට්‍?රැකින්", "පාර්සල", "තොග", "භාණ්ඩ", "விலைப்பட்டியல்", "ரசீது",
                  "ஆர்டர்", "கண்காணிப்பு", "பொதி", "தொகுதி", "பொருள்"],
     "account": ["ගිණුම", "கணக்கு"],
-    "password": ["මුරපද", "கடவுச்சொ"],                          # both occur in the train split
+    "password": ["මුරපද", "கடவுச்சொ", "පාස්වර්ඩ්", "பாஸ்வேர்ட்"],        # the last two: "password" as people say it
 }
 _WORD = "඀-෿஀-௿‌‍"          # Sinhala, Tamil and their joiners
 

@@ -19,7 +19,7 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 10 | AI4Privacy: XLM-R stage A training data, and 937 prompts translated through the same engine (run 2) | done |
 | 11 | XLM-R training, stages A and B | **done**: `xlmr_b3` with score limit 0.9, validate F1 .958 on its 12 types. Learning curve and stage A ablation not started |
 | 11a | L1 regex engine (`src/detect`, engine 2.0) | **done**, rebuilt after review, versions 1.0 and 2.0 both reported; cue words need native review |
-| 11b | Merger of L1 and L2 (`src/detect/merge.py` 1.0) | **done**, tuned on validate: F1 .963, mixed .973; test .963, mixed .971 |
+| 11b | Merger of L1 and L2 (`src/detect/merge.py` 1.0, in the app 1.1) | **done**, tuned on validate: F1 .963, mixed .973; test .963, mixed .971 |
 | 11c | Comparison with Presidio, spaCy, GLiNER | **done on validate** (F1 .319, .105, .658) and on test (.312, .104, .664; ours .963) |
 | 12 | Label set v2 (BANK_ACCOUNT, CREDIT_CARD, VEHICLE_NUMBER): code, tests, re-import, DeepSeek run, checks, splits | **done**; 1,974 v2 records **not human-reviewed yet** (sheet `data/review/v2_types.html`) |
 | 13 | Human check of the test labels, freeze, one final test score | answers applied 2026-12-30 (216 of 2,930 test prompts human-checked, with labels shown); **frozen and scored once: F1 .963** (section "Final test score") |
@@ -35,7 +35,20 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 - Asked for by the user: values are marked in the message box while typing, and the mouse over a mark shows value, level and one sentence, in the
   chosen language. No new texts. Red = stop, orange = careful, dotted blue = notice. Up to 2,000 characters.
 - The text now goes to the local service while typing too, not only before sending. It still never leaves the PC and is not logged.
-- The model, rules and masks did not change, so the final test score stays valid. Tested on test pages; the user reports that it works on the real ChatGPT page.
+- The model, rules and masks did not change, so the final test score stays valid. Tested on test pages, and seen working on the real ChatGPT page (user's screenshot, 0.4.0).
+
+## Two mistakes the user found on the real page, 2026-12-30
+
+- **Simple passwords were missed** ("my password is 123456"). Every PASSWORD in train, validate and test holds a symbol (1,351 / 185 / 200 values;
+  test_mixed 70), so the model never saw a simple one. **The PASSWORD score of validate and test only holds for passwords with symbols: say so in the thesis.**
+- **Fixed with a rule** (engine 2.1, merger 1.1): letters and digits, at least one digit, 4 or more characters, right after a password word. Results:
+  - made-up prompts, written before the rule by the same author (`resources/checks/passwords.json`, Sinhala and Tamil **needs_review**): 0 of 40 -> 40 of 40;
+    0 false alarms in 29 prompts without a password. Not found, on purpose: letters only (0 of 6) and the password before the word (0 of 6)
+  - validate and validate_mixed: the same as merger 1.0 (F1 .963 and .973, clean prompts flagged 21/549 and 9/240)
+  - AI4Privacy English, train and validate part (not written by us): the rule alone finds 57 of 107 simple passwords; most others have no password word before them
+- **The final test score (F1 .963) belongs to merger 1.0 and was not made again.** The app now runs 1.1: report it apart.
+- **"my reference number is <12 digits>" is still flagged as a bank account** (score .99); order and booking numbers are not. "reference" is a held-out
+  look-alike word, so it must not go into a cue list. A known limitation; the user can untick it.
 
 ## Warnings in Sinhala and Tamil, 2026-12-30
 

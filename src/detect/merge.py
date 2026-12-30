@@ -15,7 +15,8 @@ Regex knows formats, XLM-R knows context, so each type is decided by the layer t
   IP_ADDRESS       both must agree: a version number has the same shape. XLM-R alone also counts, if it is sure
   BANK_ACCOUNT     XLM-R only. It must be very sure unless a word such as "account" is near: receipt and payment
                    numbers have the same shape
-  PASSWORD         XLM-R only. A lower score is enough when a word such as "password" is near: a missed password is the
+  PASSWORD         XLM-R, and since 1.1 regex for simple ones after a password word, because XLM-R only saw passwords with symbols in
+                   training. Where XLM-R finds a password that holds the simple one, XLM-R's edges count. A lower score is enough when a word such as "password" is near: a missed password is the
                    worst mistake, and the model is less sure of simple ones like a name with digits
   other types      XLM-R above a score limit
 
@@ -32,7 +33,7 @@ from dataclasses import dataclass, replace
 from .cues import near
 from .regex_engine import Detection, detect
 
-MERGE_VERSION = "1.0"
+MERGE_VERSION = "1.1"
 FORMAT_TYPES = ("NIC", "PHONE", "EMAIL")                 # never accepted from XLM-R alone
 NAMES = {"PERSON": "a person's name", "ADDRESS": "an address", "LOCATION": "a place", "DOB": "a date of birth",
          "ID_NUMBER": "an ID number", "BANK_ACCOUNT": "a bank account number", "USERNAME": "a username",
@@ -108,6 +109,8 @@ def merge(text: str, found: list[Detection], spans: list[dict] | None, limits: L
         return [d for d in found if d.score >= 0.5]
     first = [x for d in found if (x := _regex_side(d, spans, limits))]
     second = [x for s in spans if (x := _model_side(text, s, limits))]
+    whole = [s for s in second if s.label == "PASSWORD"]
+    first = [d for d in first if d.label != "PASSWORD" or not any(s.start <= d.start and d.end <= s.end for s in whole)]
     ranked = sorted(first, key=lambda d: -d.score)
     out: list[Detection] = []
     for d in [*(d for d in ranked if d.score >= limits.confirmed), *sorted(second, key=lambda d: -d.score),

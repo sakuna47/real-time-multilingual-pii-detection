@@ -38,7 +38,7 @@ src/pii_data/             record validator, manifests, train/dev/test splits
 src/sources/              importers: Nemotron-PII, WildChat, Aya, multiNER, code-mix pools, FLORES
 src/sl_gen/               NIC/phone/persona/value generators, resources builder, hard negatives and their wordings
 src/translate/            placeholder-translation engine + translator benchmark
-src/detect/               L1 regex engine (NIC, phone, email, IP, card, plate), cue words, merger of L1 and L2 (merge.py), warnings and masking (warn.py), SHAP on request (explain.py) and its study (explain_study.py), evaluation, comparison with Presidio/spaCy/GLiNER (baselines.py), the one final test score (final_test.py)
+src/detect/               L1 regex engine (NIC, phone, email, IP, card, plate), cue words, merger of L1 and L2 (merge.py), warnings and masking (warn.py), SHAP on request (explain.py) and its study (explain_study.py), evaluation, comparison with Presidio/spaCy/GLiNER (baselines.py), the one final test score (final_test.py), coverage of the password rule (password_check.py)
 src/ner/                  L2 XLM-R detector: token labels, stage A data, training, scoring, Colab pack
 backend/app.py            local detection service (FastAPI, 127.0.0.1 only) for the Chrome extension
 chrome-extension/         warning window and marks while typing on chatgpt.com (Manifest V3, plain JavaScript, no build step); browser test: scripts/test_extension.mjs
@@ -59,7 +59,7 @@ Windows PC, Python 3.14 in a virtualenv. Always use the venv interpreter:
 .venv/Scripts/python.exe -m pip install -r requirements.txt
 ```
 
-Run every test suite (272 tests, all offline, no keys needed) before committing:
+Run every test suite (275 tests, all offline, no keys needed) before committing:
 
 ```bash
 for t in tests/test_*.py; do .venv/Scripts/python.exe "$t" | tail -1; done

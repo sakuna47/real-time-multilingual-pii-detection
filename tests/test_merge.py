@@ -83,6 +83,32 @@ def test_password_word_lowers_the_limit_and_a_cut_password_is_completed():
     assert run(t, span(t, "Kamal@123", "PASSWORD", 0.6)) == {}
 
 
+def test_simple_password_after_a_password_word():
+    from src.detect.password_check import found, load
+    rows = {g: [e for e in load() if e["group"] == g] for g in ("digits", "letters", "order", "none")}
+    assert len(rows["digits"]) == 40 and all(found(e["text"], []) == [tuple(e["password"])] for e in rows["digits"])
+    assert not any(found(e["text"], []) for e in rows["none"])
+    assert not any(found(e["text"], [], rule=False) for e in rows["digits"])
+    for text in ("PW-9812", "vehicle PW 9957", "send the password to 0771234567", "password 2024", "password: PY65Hm!YpQ", "password: ab1"):
+        assert not found(text, []), text
+    assert found("I set my password to 87654321", []) and found("password is 2024", [])
+
+
+def test_xlmr_keeps_the_edges_of_a_password_it_knows():
+    t = "password: Kamal123!"
+    assert run(t, span(t, "Kamal123!", "PASSWORD", 0.99)) == {("PASSWORD", "Kamal123!"): "L2"}
+    t = "my password is kamal123"
+    assert run(t, span(t, "kamal123", "USERNAME", 0.99)) == {("PASSWORD", "kamal123"): "L1"}
+
+
+def test_password_rule_is_fast_on_long_text():
+    import time
+    for text in ("password " * 2200, "password: " + "a" * 19000, "password" + " eka" * 5000, "password " + "'" * 19000):
+        began = time.perf_counter()
+        detect(text, 0)
+        assert time.perf_counter() - began < 1, text[:20]
+
+
 def test_output_is_ordered_disjoint_and_explained():
     t = "Kamal, call 0774829163 or kamal@example.lk"
     found = merge(t, detect(t, 0), [span(t, "Kamal", "PERSON"), span(t, "0774829163 or", "PHONE"), span(t, "kamal@example.lk", "EMAIL")])

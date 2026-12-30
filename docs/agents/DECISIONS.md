@@ -67,6 +67,7 @@ Settled with the user. Each has a reason; do not change one without asking the u
 | 2026-12-28 | Without the model the service says `complete: false`; it does not quietly fall back to regex | "No personal data found" would be wrong when names and passwords were not checked |
 | 2026-12-28 | SHAP also in the app, but **only when the user clicks** "Which words mattered?" (user's idea; replaces "SHAP only offline") | The normal check stays fast, and who wants to know more waits a few seconds |
 | 2026-12-28 | No work on speed for now (user) | A typical check takes 0.13 to 0.16 s, which people hardly notice. Checking while the user types is the first option if it is needed |
+| 2026-12-30 | A **rule for simple passwords** (engine 2.1, merger 1.1), after the final test score (user approved). "reference" is not added as a cue word | The user found that "my password is 123456" was missed: no split holds a password without symbols. The final score stays that of merger 1.0. "reference" is a held-out look-alike word: adding it would make test_mixed unfair |
 
 ## Planned but not built
 
