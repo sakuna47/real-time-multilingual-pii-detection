@@ -98,7 +98,7 @@ Loads `Detector` once and answers `GET /health` and `POST /detect` on 127.0.0.1:
 - Whole sentences are translated, then `{1}` and `{2}` are filled in (`say` in `warn.py`, `PII.t` in `core.js`). A missing text falls back to English.
 - Sentences of `warn.py`: `resources/warnings/si.json`, `ta.json`; the key is the English sentence, so a changed English sentence needs its key changed
   too (`tests/test_warn.py` fails otherwise). Texts of the window: `chrome-extension/texts.js`. Place names in area codes stay in English letters.
-- `review` in `si.json` / `ta.json` covers both files: `needs_review` until a native speaker has read all 122 texts (`src/validate/warning_texts.py`).
+- `review` in `si.json` / `ta.json` covers both files: `needs_review` until a native speaker has read all 127 texts (`src/validate/warning_texts.py`).
 
 ## SHAP on request (`src/detect/explain.py` 1.0)
 
@@ -108,23 +108,25 @@ Loads `Detector` once and answers `GET /health` and `POST /detect` on 127.0.0.1:
 - `shap.PermutationExplainer`, 3 rounds, fixed seed. Only for answers with XLM-R (`items[].explainable`); a rule is its own reason.
 - The lock is taken per batch, so a normal check can go in between.
 
-## Chrome extension (`chrome-extension/`, 0.4.0)
+## Chrome extension (`chrome-extension/`, 0.5.0)
 
 | File | Job |
 |---|---|
-| `content.js` | Holds a message (Enter, send button, form submit: capture on window at document_start), asks for the check, masks, repeats the same action |
-| `live.js` | Marks values in the box while typing, and a small popup under the mouse (value, level, one sentence) |
-| `dialog.js` | The warning, in a closed shadow root, built without HTML strings; only real clicks count |
-| `core.js` | Mask and text functions without page state; `read` maps a rich-text box to text and back |
+| `content.js` | Holds a message (Enter, send button, form submit: capture on window at document_start), asks for the check, repeats the same action when the text may go |
+| `live.js` | Marks values in the box while typing; a small popup under the mouse, and on a click the reasons and the options (mask it, keep it, mask all) |
+| `dialog.js` | The warning window (long texts, errors), in a closed shadow root, built without HTML strings; only real clicks count |
+| `core.js` | Mask and text functions without page state, changing the box as if typed (`replace`); `read` maps a rich-text box to text and back |
 | `background.js` | The only part that talks to the service |
 | `texts.js` | Every text of the window and the popup in English, Sinhala and Tamil |
 | `popup.*` | Is the service running? The language of the warnings |
 
 - Permissions: `http://127.0.0.1:8765`, and `storage` for the chosen language, the only thing it stores. Works on `https://chatgpt.com` only.
 - **Marks while typing** (`live.js`): checked 400 ms after the last key, up to 2,000 characters (longer texts take seconds and would delay the check
-  before sending). Drawn over the box in a closed shadow root; the box is never changed. Between two checks the marks follow the text (`PII.follow`).
+  before sending). Drawn over the box in a closed shadow root; the box is only changed when the user masks. Between two checks the marks follow the text (`PII.follow`).
   A text field gives no word positions, so a hidden copy with the same font does. Hidden where something of the page lies over them. If the check fails
   there are no marks: the check before sending does not depend on them.
+- **When a message goes** (`review` in `content.js`): it is always checked again. Every value was marked for 1 s or kept by the user (`PIILive.seen`):
+  it goes at once. Otherwise it is held once, with the marks and a note. Over 2,000 characters: the window. What was seen is forgotten after each message.
 - **Never sends silently**: service off, text over 20,000 characters or an error -> the user decides. After masking it is only sent if the box holds
   exactly the masked text (`replace`); otherwise the masked text is shown for copying.
 - An accepted text may go for 5 seconds, because one Enter can lead to a click and a submit.
@@ -182,5 +184,5 @@ disk and is copied to Drive every 5 minutes by `src/common/colab.py`).
 
 ## Tests
 
-`tests/test_*.py` (275 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
+`tests/test_*.py` (276 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
 translation engine, validation/splits/negatives, L1 regex engine. Run with the venv Python; pytest is not installed.

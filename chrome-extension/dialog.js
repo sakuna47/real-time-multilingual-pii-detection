@@ -5,8 +5,8 @@
   const STYLE = `
     :host { all: initial }
     * { box-sizing: border-box; font-family: system-ui, "Segoe UI", "Nirmala UI", "Noto Sans Sinhala", "Noto Sans Tamil", sans-serif }
-    dialog, .toast { --bg: #fff; --ink: #1c1c1e; --soft: #5b5b62; --line: #dcdce1; --box: #f5f5f7; --stop: #b3261e; --careful: #8a5300; --notice: #1f5fa8; --main: #1f5fa8 }
-    @media (prefers-color-scheme: dark) { dialog, .toast { --bg: #232326; --ink: #f2f2f4; --soft: #b4b4bc; --line: #45454b; --box: #2e2e33; --stop: #ff8a80; --careful: #ffc266; --notice: #8fc1ff; --main: #8fc1ff } }
+    dialog, .toast, .tip { --bg: #fff; --ink: #1c1c1e; --soft: #5b5b62; --line: #dcdce1; --box: #f5f5f7; --stop: #b3261e; --careful: #8a5300; --notice: #1f5fa8; --main: #1f5fa8 }
+    @media (prefers-color-scheme: dark) { dialog, .toast, .tip { --bg: #232326; --ink: #f2f2f4; --soft: #b4b4bc; --line: #45454b; --box: #2e2e33; --stop: #ff8a80; --careful: #ffc266; --notice: #8fc1ff; --main: #8fc1ff } }
     dialog { width: min(580px, calc(100vw - 24px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 14px;
              background: var(--bg); color: var(--ink); font-size: 15px; line-height: 1.45; overflow: hidden; box-shadow: 0 12px 48px #0006 }
     dialog[open] { display: flex; flex-direction: column }
@@ -117,6 +117,14 @@
     return el("div", {}, button, place);
   }
 
+  // What it looks like, why, what can happen and what to do. For the window and for the popup at a mark.
+  function details(text, item, explain) {
+    return [el("p", {}, item.what),
+      el("ul", { className: "soft" }, ...item.why.map((w) => el("li", {}, w)), item.decoded ? el("li", {}, t("says", item.decoded)) : null),
+      el("p", { className: "soft" }, `${item.risk} ${item.advice}`),
+      item.explainable ? why(text, item, explain) : null];
+  }
+
   // -> {answer: "edit" | "mask" | "send", chosen: positions in answer.items}
   async function warning(text, found, explain) {
     const chosen = PII.preselect(found.items);
@@ -132,10 +140,7 @@
       box.addEventListener("change", () => { chosen[box.checked ? "add" : "delete"](i); show(); });
       return el("div", { className: "item" }, box, el("div", {},
         el("label", { htmlFor: `i${i}` }, value), el("span", { className: `tag ${item.level}`, textContent: t(`level_${item.level}`) }),
-        el("p", {}, item.what),
-        el("ul", { className: "soft" }, ...item.why.map((w) => el("li", {}, w)), item.decoded ? el("li", {}, t("says", item.decoded)) : null),
-        el("p", { className: "soft" }, `${item.risk} ${item.advice}`),
-        item.explainable ? why(text, item, explain) : null));
+        ...details(text, item, explain)));
     });
     show();
     const gentle = chosen.size === 0;
@@ -162,5 +167,5 @@
     return () => host.remove();
   }
 
-  globalThis.PIIDialog = { warning, problem, toast };
+  globalThis.PIIDialog = { STYLE, el, details, warning, problem, toast };
 })();

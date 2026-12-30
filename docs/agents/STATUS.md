@@ -27,8 +27,20 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 15 | Explained warnings and masking (L3, `src/detect/warn.py` 1.1) | **done** in English, Sinhala and Tamil; the Sinhala and Tamil texts are **needs_review** (section "Warnings in Sinhala and Tamil") |
 | 15a | SHAP: on a click in the app, and a study on validate | **done** |
 | 16 | FastAPI backend (`backend/app.py`, API 1.2) | **done** |
-| 16a | Chrome extension (`chrome-extension/` 0.4.0, chatgpt.com only) | **done**, with marks while typing, tested on test pages; the user reports that it works on the real ChatGPT |
+| 16a | Chrome extension (`chrome-extension/` 0.5.0, chatgpt.com only) | **done**, with options at the marks; tested on test pages; the user reports that 0.5.0 works on the real ChatGPT |
 | 17 | User study; implicit PII (build it or name it as future work) | not started, not decided |
+
+## Options at the marks instead of a window after send, 2026-12-31
+
+- The user's idea: the mark is the place to decide. Mouse over a mark: small popup. Click on the mark or the popup: reasons, SHAP button,
+  **Mask it / Keep it / Mask all**. Send opens no window any more when the marks were on the screen for a second.
+- Sent sooner than that (typed fast, or a value out of view): the message is held once with a short note and the marks; the next send goes.
+  Texts over 2,000 characters have no marks and still get the window; so do errors ("not checked").
+- Found on the way and fixed: the password rule took the mask `[PASSWORD_1]` for a password. The extension leaves masks out (`PII.unmasked`); the
+  service itself still reports them. Model, rules and scores did not change.
+- 5 new texts per language, so 127 to check (**needs_review**); the check pages were made again. An answer from an old page (122 texts) can still be
+  put in, but does not count as a complete check.
+- 276 tests; 35 browser tests. Not covered: the options cannot be reached with the keyboard alone.
 
 ## Marks while typing, 2026-12-30
 
@@ -52,7 +64,7 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 
 ## Warnings in Sinhala and Tamil, 2026-12-30
 
-- 122 texts per language, written by the agent, **not yet checked by a native speaker** (`needs_review`). Check pages:
+- 127 texts per language (122 at first), written by the agent, **not yet checked by a native speaker** (`needs_review`). Check pages:
   `data/review/warning_texts/sinhala_texts_check.html` and `tamil_texts_check.html`; answers go in with `src.validate.warning_texts apply`.
 - The language is chosen in the small window of the extension; English is the default. Only words change: detection, levels and masks are the same,
   so the final test score stays valid.

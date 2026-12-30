@@ -1,4 +1,7 @@
-// Holds a message before the page sends it, has it checked, and shows the warning.
+// Holds a message before the page sends it and has it checked.
+//
+// The user decides about personal data while typing, at the marks (live.js), so a message goes without a question when its marks were on
+// the screen. It is held once when they were not: sent too fast. A text that is too long for marks gets the warning window (dialog.js).
 //
 // A message leaves by Enter, by the send button or by the form. All three are caught first (capture on window, before the page's own
 // code), stopped, and repeated when the text may go. The page then sends it in its own way.
@@ -17,7 +20,6 @@
   let busy = false;
   let passed = { text: null, until: 0 };
 
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const mayGo = (text) => passed.text !== null && Date.now() < passed.until && PII.same(text, passed.text);
 
   function isSend(button) {
@@ -35,62 +37,35 @@
     return null;
   }
 
-  // ---------------------------------------------------------- changing the message
-
-  function select(box, start, end) {
-    box.focus();
-    if (box instanceof HTMLTextAreaElement) return box.setSelectionRange(start, end), true;
-    const { place } = PII.read(box);
-    const from = place(start, false), to = place(end, true);
-    if (from && to) getSelection().setBaseAndExtent(...from, ...to);
-    return !!(from && to);
-  }
-
-  // As if typed, so the page notices it and Ctrl+Z works. -> does the box hold the wanted text?
-  async function replace(box, edits, wanted) {
-    for (const e of [...edits].reverse()) {
-      if (!select(box, e.start, e.end)) return false;
-      await wait(0);                                 // the editor learns about the new selection
-      document.execCommand("insertText", false, e.tag);
-      await wait(0);
-    }
-    if (!PII.same(read(box), wanted) && box instanceof HTMLTextAreaElement) {
-      box.value = wanted;
-      box.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
-    }
-    await wait(50);                                  // time for the page to change it back, if it does
-    return PII.same(read(box), wanted);
-  }
-
   // ---------------------------------------------------------- the check
-
-  async function ask(message) {
-    try {
-      return (await chrome.runtime.sendMessage(message)) ?? { error: "failed" };
-    } catch {
-      return { error: "reload" };
-    }
-  }
 
   async function review(box, repeat) {
     const text = read(box);
     const slow = setTimeout(() => { hide = PIIDialog.toast(PII.t("checking")); }, 250);
     let hide = () => {};
-    const found = await ask({ type: "detect", text, language: PII.language });
+    const found = await PII.ask({ type: "detect", text, language: PII.language });
     clearTimeout(slow);
     hide();
 
     let wanted = text;
     if (found.error) {
       if (await PIIDialog.problem(PII.t("not_checked"), PII.problem(found)) === "edit") return box.focus();
+    } else if (found.items.length && PIILive.fits(text)) {
+      if (!PII.same(read(box), text)) return changed();
+      if (!PIILive.seen(text, found.items)) {
+        PIILive.show(box, text, found);
+        PIIDialog.toast(PII.t("look"), 7000);
+        return box.focus();
+      }
+      if (!found.complete) PIIDialog.toast(found.note, 6000);
     } else if (found.items.length) {
-      const { answer, chosen } = await PIIDialog.warning(text, found, (start) => ask({ type: "explain", text, start }));
+      const { answer, chosen } = await PIIDialog.warning(text, found, (start) => PII.ask({ type: "explain", text, start }));
       if (answer === "edit") return box.focus();
       if (!PII.same(read(box), text)) return changed();
       if (answer === "mask") {
         const edits = PII.edits(found.items, chosen);
         wanted = PII.apply(text, edits);
-        if (!await replace(box, edits, wanted)) {
+        if (!await PII.replace(box, edits, wanted)) {
           await PIIDialog.problem(PII.t("not_masked"), PII.t("not_masked_more"), { copy: wanted, send: false });
           return box.focus();
         }
@@ -99,6 +74,7 @@
 
     if (!PII.same(read(box), wanted)) return changed();
     passed = { text: wanted, until: Date.now() + PASS_FOR };
+    PIILive.forget();                                // what was seen in this message does not count for the next one
     repeat();
   }
 

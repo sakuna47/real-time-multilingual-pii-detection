@@ -39,6 +39,13 @@ def test_what_is_ticked_at_first():
     assert core(code, ["notice", "notice"]) == [] and core(code, ["careful", "notice"]) == [0, 1]
 
 
+def test_a_mask_is_not_personal_data():
+    texts = {"my password is [PASSWORD_1]": ["[PASSWORD_1]"], "my password is [PASSWORD_1].": ["[PASSWORD_1]."], "password PASSWORD_1 [NAME_2]": ["PASSWORD_1"],
+             "I am [NAME_1] Perera": ["[NAME_1] Perera"], "password is [abc_1]": ["[abc_1]"], "call 0774829163": ["0774829163"]}
+    data = [[t, [{"spans": [[t.index(v), t.index(v) + len(v)] for v in values]}]] for t, values in texts.items()]
+    assert core("d.map(([t, items]) => PII.unmasked(items, t).length)", data) == [0, 0, 1, 1, 1, 1]
+
+
 def test_marks_follow_the_typing():
     text = "call 0774829163 or a@b.lk"
     items = [{"id": 1, "spans": [[5, 15]]}, {"id": 2, "spans": [[19, 25]]}]

@@ -1,4 +1,4 @@
-// Text and mask functions without any page or browser state, so they can be tested alone.
+// Functions without state of their own: texts, masks, reading and changing a message box. Those for texts and masks are tested alone.
 
 globalThis.PII = {
   language: "en",                                    // of the window, not of the message. Chosen in the popup
@@ -30,6 +30,16 @@ globalThis.PII = {
     const end = before.length - tail;
     return items.map((item) => ({ ...item, spans: item.spans.filter(([a, b]) => b <= start || a >= end).map(([a, b]) => (b <= start ? [a, b] : [a + by, b + by])) }))
       .filter((item) => item.spans.length);
+  },
+
+  // Without the masks that are in the text already: "my password is [PASSWORD_1]" is found as a password too.
+  unmasked(items, text) {
+    const masks = [...text.matchAll(/\[[A-Z_]+_\d+\]/g)].map((m) => [m.index, m.index + m[0].length]);
+    const real = ([start, end]) => {
+      for (let i = start; i < end; i++) if (/[^\s[\](){}.,;:]/.test(text[i]) && !masks.some(([a, b]) => i >= a && i < b)) return true;
+      return false;
+    };
+    return items.map((item) => ({ ...item, spans: item.spans.filter(real) })).filter((item) => item.spans.length);
   },
 
   // [{start, end, tag}] in the order of the text. `chosen` = positions in `items` of the values to mask.
@@ -102,5 +112,40 @@ globalThis.PII = {
       return p && [p.node, offset - p.start];
     };
     return { text, place };
+  },
+
+  async ask(message) {
+    try {
+      const answer = (await chrome.runtime.sendMessage(message)) ?? { error: "failed" };
+      return answer.items ? { ...answer, items: PII.unmasked(answer.items, message.text) } : answer;
+    } catch {
+      return { error: "reload" };
+    }
+  },
+
+  select(box, start, end) {
+    box.focus();
+    if (box.nodeName === "TEXTAREA") return box.setSelectionRange(start, end), true;
+    const { place } = PII.read(box);
+    const from = place(start, false) ?? place(start, true), to = place(end, true);
+    if (from && to) getSelection().setBaseAndExtent(...from, ...to);
+    return !!(from && to);
+  },
+
+  // As if typed, so the page notices it and Ctrl+Z works. -> does the box hold the wanted text?
+  async replace(box, edits, wanted) {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (const e of [...edits].reverse()) {
+      if (!PII.select(box, e.start, e.end)) return false;
+      await wait(0);                                 // the editor learns about the new selection
+      document.execCommand("insertText", false, e.tag);
+      await wait(0);
+    }
+    if (!PII.same(PII.text(box), wanted) && box.nodeName === "TEXTAREA") {
+      box.value = wanted;
+      box.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
+    }
+    await wait(50);                                  // time for the page to change it back, if it does
+    return PII.same(PII.text(box), wanted);
   },
 };

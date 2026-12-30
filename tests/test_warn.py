@@ -152,7 +152,10 @@ def test_corrections_of_a_speaker():
                     assert files == [(root / "texts.js").read_bytes(), (root / "resources" / "warnings" / "ta.json").read_bytes()]
                 else:
                     raise AssertionError(bad)
-            answer = {"language": "ta", "read_all": True, "changes": [change("Stop", "S "), change("This looks like {1}.", "{1} L")]}
+            old_page = {"language": "ta", "read_all": True, "texts": len(before) - 1, "changes": []}
+            assert wt.apply(old_page) == 0
+            assert json.loads((root / "resources" / "warnings" / "ta.json").read_text(encoding="utf-8"))["review"] == "needs_review"
+            answer = {"language": "ta", "read_all": True, "texts": len(before), "changes": [change("Stop", "S "), change("This looks like {1}.", "{1} L")]}
             assert wt.apply(answer) == 2 and wt.apply(answer) == 0
             after = {r["en"]: r["text"] for r in wt.load("ta")}
             assert after == {**{k: r["text"] for k, r in before.items()}, "Stop": "S", "This looks like {1}.": "{1} L"}

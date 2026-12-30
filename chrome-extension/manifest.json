@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PII warning for AI prompts",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Warns about personal data before a message is sent to a chatbot. The text is checked on your own computer.",
   "minimum_chrome_version": "116",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },

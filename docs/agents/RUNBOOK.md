@@ -76,8 +76,8 @@ py -m src.detect.warn data/models/xlmr_b3 "mage nama Kamal, NIC eka 902483459V" 
 py -m backend.app                    # the detection service on http://127.0.0.1:8765 (Ctrl+C stops it); --regex-only runs without the model
 py -m src.detect.explain data/models/xlmr_b3 "mage nama Kamal, call 0774829163"      # SHAP: which words moved the model
 py -m src.detect.explain_study run --part 1/2      # SHAP study on validate, 2/2 beside it; then: py -m src.detect.explain_study report
-node scripts/test_extension.mjs      # the extension in a real Chrome with a temporary profile, about 45 s; port 8765 must be free
-node scripts/test_extension.mjs --running --only marks      # with the service that runs already (skips the test without a service); only some tests
+node scripts/test_extension.mjs      # the extension in a real Chrome with a temporary profile, about 90 s; port 8765 must be free
+node scripts/test_extension.mjs --running --only marks      # with the service that runs already (skips the test without a service); only some tests (a regular expression)
 # install: chrome://extensions -> Developer mode -> Load unpacked -> the folder chrome-extension; start the service; open chatgpt.com
 py -m src.validate.warning_texts page ta data/review/warning_texts/tamil_texts_check.html     # check page for a native speaker (or: page si ...)
 py -m src.validate.warning_texts apply data/review/warning_texts/answers_ta.json              # writes the corrections; all or none

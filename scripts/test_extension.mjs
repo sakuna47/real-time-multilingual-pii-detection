@@ -1,6 +1,6 @@
 // Tests chrome-extension/ in a real Chrome or Edge with an empty temporary profile, against the real detection service.
 //
-//     node scripts/test_extension.mjs [--shots <folder>] [--browser <chrome.exe>] [--running] [--only <part of a test name>]
+//     node scripts/test_extension.mjs [--shots <folder>] [--browser <chrome.exe>] [--running] [--only <regular expression for test names>]
 //
 // chatgpt.com is answered by the small pages below, so nothing is sent to ChatGPT. Port 8765 must be free: the script starts the
 // service itself, after testing what happens without it. With --running it uses the service that runs already,
@@ -99,7 +99,8 @@ const nodes = async () => {                          // every element, closed sh
 const textOf = (n) => (n.nodeType === 3 ? n.nodeValue : (n.children ?? []).map(textOf).join(n.nodeName === "SPAN" ? "" : " "));
 const ours = async (name, element = "PII-WARNING") => { const all = await nodes(); const host = all.find((n) => n.nodeName === element); if (!host) return []; const out = []; const walk = (n) => { if (n.nodeName === name) out.push(n); (n.children ?? []).forEach(walk); }; host.shadowRoots.forEach(walk); return out; };
 const dialog = () => until(async () => (await ours("DIALOG"))[0], "the window").then(async (d) => { await sleep(450); return textOf(d); });
-const press = async (label) => click(await until(async () => (await ours("BUTTON")).find((b) => textOf(b).trim() === label), label));
+const press = async (label, element) => click(await until(async () => (await ours("BUTTON", element)).find((b) => textOf(b).trim() === label), label));
+const choose = (label) => press(label, "PII-MARKS");  // a button of the opened popup
 const classOf = (n) => n.attributes?.[n.attributes.indexOf("class") + 1] ?? "";
 const drawn = async (kind) => (await ours("DIV", "PII-MARKS")).filter((n) => classOf(n).split(" ")[0] === kind);
 const marked = (count) => until(async () => { const m = await drawn("mark"); return m.length === count && m; }, `${count} marks`);
@@ -108,6 +109,17 @@ const rect = async (node) => { const [x, y, right, , , bottom] = (await tab("DOM
 const moved = (test) => until(async () => { const [m] = await drawn("mark"); return m && rect(m).then(test, () => false); }, "the mark to move");
 const move = (x, y) => tab("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
 const pointAt = async (node) => { const r = await rect(node); await move((r.x + r.right) / 2, (r.y + r.bottom) / 2); };
+const one = (s) => s.replace(/\s+/g, " ").trim();
+const tipText = async () => { const [t] = await drawn("tip"); return t ? one(textOf(t)) : ""; };
+const openMark = async (count, i) => {               // clicks a mark -> the text of the opened popup
+  await pointAt((await marked(count))[i]); await sleep(80); await click((await marked(count))[i]);
+  return until(async () => (await ours("BUTTON", "PII-MARKS")).length && tipText(), "the opened popup");
+};
+const noTip = () => until(async () => !(await drawn("tip")).length, "no popup");
+const toast = () => ours("DIV").then((all) => one(all.map(textOf).join(" ")));
+const noticed = () => sleep(1100);                   // a mark counts as seen after one second
+const wasSent = async (...texts) => { await until(async () => (await sent()).length >= texts.length, "sent"); await sleep(150); assert.deepEqual(await sent(), texts); };
+const focus = () => js(`(document.querySelector("#prompt-textarea")??document.querySelector("textarea")).focus()`);
 const sent = () => js("sent");
 const boxText = () => js(`document.querySelector("#prompt-textarea")?.innerText ?? document.querySelector("textarea").value`);
 const gone = () => until(async () => !(await ours("DIALOG")).length, "the window to close");
@@ -118,6 +130,8 @@ const shot = async (name) => SHOTS && writeFileSync(join(SHOTS, name + ".png"), 
 const TEXT = "😀 mage nama Kamal Perera, NIC eka 902483459V, call 0774829163";
 const MASKED = "😀 mage nama [NAME_1], NIC eka [NIC_1], call [PHONE_1]";
 const CLEAN = "How do I cook rice?";
+const MORE = " " + "Please help me to write a short story about rice farming in the dry season. ".repeat(27).trim();       // too long for marks: the window is used
+const LONG = TEXT + MORE, LONG_MASKED = MASKED + MORE;
 
 const offline = {
   async "service not running: the message is held, the user decides"() {
@@ -144,72 +158,110 @@ for (const path of ["/", "/rich"]) {
       assert.deepEqual(await sent(), [CLEAN, CLEAN + " 2"]);
       assert.equal((await ours("DIALOG")).length, 0);
     },
-    async [`${path} mask and send`]() {
+    async [`${path} marks that were on the screen: sent at once, no window`]() {
+      await open(path); await type(TEXT); await marked(3); await noticed(); await key("Enter");
+      await wasSent(TEXT);
+      assert.equal((await ours("DIALOG")).length, 0);
+      await focus(); await type(TEXT + " now"); await click((await nodes()).find((n) => n.nodeName === "BUTTON"));   // seen for the last message, not for this one
+      await until(async () => (await toast()).includes("Not sent yet"), "held");
+      assert.deepEqual(await sent(), [TEXT]);
+    },
+    async [`${path} sent too fast: held once with the marks, then it goes`]() {
       await open(path); await type(TEXT); await key("Enter");
+      await until(async () => (await toast()).includes("Not sent yet"), "held");
+      await marked(3); await key("Enter"); await sleep(300);                                                          // pressed twice: still held
+      assert.deepEqual([await sent(), (await boxText()).trim()], [[], TEXT]);
+      if (path === "/rich") await shot("held");
+      await noticed(); await key("Enter"); await wasSent(TEXT);
+    },
+    async [`${path} options at a mark: mask it, keep it, mask all`]() {
+      await open(path); await type(TEXT);
+      const seen = await openMark(3, 0);
+      for (const part of ["902483459V", "Stop", "1990-09-04", "Mask it", "Keep it", "Mask all (3)", "Which words mattered?"]) assert.ok(seen.includes(part), part);
+      if (path === "/rich") await shot("options");
+      await choose("Mask it");
+      const once = TEXT.replace("902483459V", "[NIC_1]");
+      await until(async () => (await boxText()).trim() === once, "one masked"); await noTip();
+      await marked(2); await openMark(2, 0); await choose("Keep it"); await noTip();
+      await until(async () => (await drawn("mark")).filter((m) => classOf(m).includes("kept")).length === 1, "a grey mark");
+      await sleep(900); await marked(2);
+      if (path === "/rich") await shot("kept");
+      await noticed(); await key("Enter"); await wasSent(once);
+      await focus(); await type(TEXT); await openMark(3, 1); await choose("Mask all (3)");
+      await until(async () => (await boxText()).trim() === MASKED, "all masked"); await marked(0);
+      await sleep(1000); await marked(0);                                                                             // the masks themselves are not marked
+      await type("!"); await key("Enter"); await wasSent(once, MASKED + "!");                                         // the cursor is at the end
+    },
+    async [`${path} a long text: the window, mask and send`]() {
+      await open(path); await type(LONG); await key("Enter");
       const seen = await dialog();
       for (const part of ["Stop and check", "902483459V", "1990-09-04", "Kamal Perera", MASKED]) assert.ok(seen.includes(part), part);
       assert.deepEqual(await sent(), []);
       if (path === "/rich") await shot("warning");
-      await press("Mask and send");
-      await until(async () => (await sent()).length, "sent");
-      assert.deepEqual(await sent(), [MASKED]);
+      await press("Mask and send"); await wasSent(LONG_MASKED);
     },
-    async [`${path} edit keeps the message, send as it is sends it once`]() {
-      await open(path); await type(TEXT); await click((await nodes()).find((n) => n.nodeName === "BUTTON"));
+    async [`${path} the window: edit keeps the message, send as it is sends it once`]() {
+      await open(path); await type(LONG); await click((await nodes()).find((n) => n.nodeName === "BUTTON"));
       await dialog(); await press("Edit message"); await gone();
-      assert.deepEqual([await sent(), (await boxText()).trim()], [[], TEXT]);
+      assert.deepEqual([await sent(), (await boxText()).trim()], [[], LONG]);
       await key("Enter"); await dialog(); await key("Escape"); await gone();
       assert.deepEqual(await sent(), []);
-      await key("Enter"); await dialog(); await press("Send as it is");
-      await until(async () => (await sent()).length, "sent"); await sleep(200);
-      assert.deepEqual(await sent(), [TEXT]);
+      await key("Enter"); await dialog(); await press("Send as it is"); await wasSent(LONG);
     },
-    async [`${path} only the ticked values are masked`]() {
-      await open(path); await type(TEXT); await key("Enter"); await dialog();
+    async [`${path} the window: only the ticked values are masked`]() {
+      await open(path); await type(LONG); await key("Enter"); await dialog();
       const box = (await ours("INPUT"))[2];                                             // NIC, phone, name
       await click(box); await press("Mask and send");
-      await until(async () => (await sent()).length, "sent");
-      assert.deepEqual(await sent(), ["😀 mage nama Kamal Perera, NIC eka [NIC_1], call [PHONE_1]"]);
+      await wasSent("😀 mage nama Kamal Perera, NIC eka [NIC_1], call [PHONE_1]" + MORE);
     },
   });
 }
 Object.assign(online, {
   async "several lines in a rich-text box, the same number twice"() {
-    await open("/rich"); await type("call 0774829163"); await key("Enter", { modifiers: 8 });
-    await js(`document.querySelector("#prompt-textarea").innerHTML="<p>call 0774829163</p><p><br></p><p>my <b>phone</b> 077 482 9163, email a@b.lk</p>"`);
-    await key("Enter"); await dialog(); await press("Mask and send");
-    await until(async () => (await sent()).length, "sent");
-    assert.deepEqual(await sent(), ["call [PHONE_1]\n\nmy phone [PHONE_1], email [EMAIL_1]"]);
+    await open("/rich");
+    await js(`(()=>{const b=document.querySelector("#prompt-textarea");b.innerHTML="<p>call 0774829163</p><p><br></p><p>my <b>phone</b> 077 482 9163, email a@b.lk</p>";b.dispatchEvent(new InputEvent("input",{bubbles:true}))})()`);
+    await openMark(3, 0); await choose("Mask all (2)"); await marked(0); await sleep(100); await key("Enter");
+    await wasSent("call [PHONE_1]\n\nmy phone [PHONE_1], email [EMAIL_1]");
   },
-  async "which words mattered: only on a click, then the message can still be masked"() {
-    await open("/rich"); await type(TEXT); await key("Enter"); await dialog();
-    assert.equal((await ours("BUTTON")).filter((b) => /Which words/.test(textOf(b))).length, 3);
+  async "values that point to one person together: said at each of them"() {
+    await open("/rich"); await type("I am Kamal Perera, call 0774829163 or a@b.lk");
+    for (const i of [0, 1, 2]) { assert.match(await openMark(3, i), /can point to one person/); await key("Escape"); await noTip(); }
+  },
+  async "one after the other: every value gets its own mask"() {
+    await open("/rich"); await type("call 0774829163 or 0712345678");
+    await openMark(2, 0); await choose("Mask it"); await marked(1); await sleep(1200);
+    await openMark(1, 0); await choose("Mask it"); await marked(0); await sleep(1200); await key("Enter");
+    await wasSent("call [PHONE_1] or [PHONE_2]");
+  },
+  async "which words mattered: only on a click, at a mark and in the window"() {
+    await open("/rich"); await type(TEXT); await openMark(3, 0);
     const began = Date.now();
-    await press("Which words mattered?");
-    const box = await until(async () => { const t = textOf((await ours("DIALOG"))[0]); return t.includes("Points out of 100") && t; }, "the words", 30000);
+    await choose("Which words mattered?");
+    const card = await until(async () => { const t = await tipText(); return t.includes("Points out of 100") && t; }, "the words", 30000);
     console.log(`     answer after ${((Date.now() - began) / 1000).toFixed(1)} s`);
-    assert.match(box, /decided/); assert.match(box, /902483459V \+\d/);
+    assert.match(card, /decided/); assert.match(card, /902483459V \+\d/);
     await sleep(150); await shot("shap");
-    await press("Mask and send");
-    await until(async () => (await sent()).length, "sent");
-    assert.deepEqual(await sent(), [MASKED]);
+    await choose("Mask all (3)"); await until(async () => (await boxText()).trim() === MASKED, "all masked");
+    await open("/rich"); await type(LONG); await key("Enter"); await dialog();
+    assert.equal((await ours("BUTTON")).filter((b) => /Which words/.test(textOf(b))).length, 3);
+    await press("Which words mattered?");
+    await until(async () => textOf((await ours("DIALOG"))[0]).includes("Points out of 100"), "the words in the window", 30000);
+    await press("Mask and send"); await wasSent(LONG_MASKED);
   },
   async "Sinhala and Tamil text"() {
-    await open("/rich"); await type("මගේ දුරකථන අංකය 0774829163. என் தொலைபேசி எண் 0712345678"); await key("Enter"); await dialog();
-    await shot("sinhala_tamil"); await press("Mask and send");
-    await until(async () => (await sent()).length, "sent");
-    assert.deepEqual(await sent(), ["මගේ දුරකථන අංකය [PHONE_1]. என் தொலைபேசி எண் [PHONE_2]"]);
+    await open("/rich"); await type("මගේ දුරකථන අංකය 0774829163. என் தொலைபேசி எண் 0712345678"); await openMark(2, 1);
+    await shot("sinhala_tamil"); await choose("Mask all (2)"); await marked(0); await sleep(100); await key("Enter");
+    await wasSent("මගේ දුරකථන අංකය [PHONE_1]. என் தொலைபேசி எண் [PHONE_2]");
   },
-  async "a famous name alone: a soft note, nothing ticked"() {
-    await open("/"); await type("Who was Mahatma Gandhi?"); await key("Enter");
+  async "a famous name alone in a long text: a soft note, nothing ticked"() {
+    await open("/"); await type("Who was Mahatma Gandhi?" + MORE); await key("Enter");
     assert.match(await dialog(), /small note/);
     await shot("notice");
     await key("Enter");                                                                    // the main button is "Send as it is"
-    await until(async () => (await sent()).length, "sent");
-    assert.deepEqual(await sent(), ["Who was Mahatma Gandhi?"]);
+    await wasSent("Who was Mahatma Gandhi?" + MORE);
   },
   async "Enter pressed twice or held does not accept the warning"() {
-    await open("/"); await type(TEXT); await key("Enter"); await key("Enter");
+    await open("/"); await type(LONG); await key("Enter"); await key("Enter");
     await until(async () => (await ours("DIALOG")).length, "the window");
     await key("Enter"); await sleep(500);
     await tab("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r", autoRepeat: true });
@@ -218,23 +270,26 @@ Object.assign(online, {
     assert.deepEqual(await sent(), []);
   },
   async "the page's own code cannot press the buttons or read the window"() {
-    await open("/"); await type(TEXT); await key("Enter"); await dialog();
+    await open("/"); await type(LONG); await key("Enter"); await dialog();
     assert.equal(await js(`document.querySelector("pii-warning").shadowRoot`), null);
     await js(`document.querySelector("form").requestSubmit()`); await sleep(200);
     assert.deepEqual(await sent(), []);
   },
   async "a box that refuses the mask: nothing is sent"() {
-    await open("/stubborn"); await type(TEXT); await click((await nodes()).find((n) => n.nodeName === "BUTTON"));
+    await open("/stubborn"); await type(LONG); await click((await nodes()).find((n) => n.nodeName === "BUTTON"));
     await dialog(); await press("Mask and send"); await sleep(300);
     const seen = await dialog();
     assert.ok(seen.includes("could not be masked") && seen.includes(MASKED));
     assert.deepEqual(await sent(), []);
+    await open("/stubborn"); await type(TEXT); await openMark(3, 0); await choose("Mask all (3)");
+    assert.ok((await dialog()).includes("could not be masked"));
+    assert.deepEqual([await sent(), await boxText()], [[], TEXT]);
   },
   async "Shift+Enter and an unfinished word do not start a check"() {
     await open("/"); await type("call 0774829163"); await key("Enter", { modifiers: 8 });
     await js(`document.querySelector("textarea").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",isComposing:true,bubbles:true,cancelable:true}))`);
     await sleep(400);
-    assert.equal((await ours("DIALOG")).length, 0);
+    assert.equal(await toast(), "");
   },
   async "marks while typing: at the right place in a rich-text box, and the box is not changed"() {
     await open("/rich"); await type(TEXT);
@@ -255,11 +310,30 @@ Object.assign(online, {
     await marked(3); assert.equal((await drawn("tip")).length, 0);
     await pointAt((await marked(3))[1]);
     const tip = await until(async () => (await drawn("tip"))[0], "the popup");
-    assert.equal(textOf(tip).replace(/\s+/g, " ").trim(), "0774829163 Careful This looks like a phone number.");
+    assert.equal(textOf(tip).replace(/\s+/g, " ").trim(), "0774829163 Careful This looks like a phone number. Click for options");
     await shot("live_hover");
+    const small = await rect((await drawn("tip"))[0]); await move(small.x + 20, small.bottom - 8); await sleep(600);                       // the way to the popup does not close it
+    await click((await drawn("tip"))[0]);
+    await until(async () => (await tipText()).includes("Mask it"), "opened by a click on the popup");
+    await move(5, 5); await sleep(600); assert.ok((await tipText()).includes("Mask it"), "stays open");
+    await key("Escape"); await noTip(); await sleep(100);
+    await pointAt((await marked(3))[1]); await until(tipText, "the popup");
     await move(5, 5); await until(async () => !(await drawn("tip")).length, "no popup");
     await pointAt((await marked(3))[0]); await until(async () => (await drawn("tip"))[0], "the popup"); await type("!");
     await until(async () => !(await drawn("tip")).length, "no popup while typing");
+  },
+  async "marks: the popup does not cover the line above"() {
+    for (const path of ["/rich", "/"]) {
+      await open(path);
+      if (path === "/") await type("call 0774829163\nor 0712345678"); else await js(`(()=>{const b=document.querySelector("#prompt-textarea");b.innerHTML="<p>call 0774829163</p><p>or 0712345678</p>";b.dispatchEvent(new InputEvent("input",{bubbles:true}))})()`);
+      for (const i of [0, 1]) {
+        await pointAt((await marked(2))[i]);
+        await until(async () => { const [t] = await drawn("tip"); return t && textOf(t).includes(["0774829163", "0712345678"][i]); }, "the popup");
+        const tip = await rect((await drawn("tip"))[0]), mark = await rect((await marked(2))[i]);
+        assert.ok(i === 0 ? tip.bottom <= mark.y || tip.y >= mark.bottom : tip.y >= mark.bottom, `${path} line ${i + 1} ${JSON.stringify([tip, mark])}`);
+      }
+      if (path === "/rich") await shot("live_second_line");
+    }
   },
   async "marks follow the text and go away with it"() {
     await open("/rich"); await type("call 0774829163"); const [first] = await marked(1), was = await rect(first);
@@ -267,9 +341,8 @@ Object.assign(online, {
     await moved((r) => r.x > was.x + 20);
     await js(`document.querySelector("#prompt-textarea").style.marginTop="60px"`);
     await moved((r) => r.y > was.y + 40);
-    await key("Enter"); await dialog(); await press("Mask and send");
-    await until(async () => (await sent()).length, "sent");
-    assert.deepEqual(await sent(), ["please call [PHONE_1]"]);
+    await openMark(1, 0); await choose("Mask it"); await marked(0); await sleep(100); await key("Enter");
+    await wasSent("please call [PHONE_1]");
     await until(async () => !(await ours("DIV", "PII-MARKS")).length, "no marks");
   },
   async "marks are hidden while a menu of the page lies over them"() {
@@ -300,7 +373,7 @@ Object.assign(online, {
 let failed = 0;
 const run = async (tests) => {
   for (const [name, test] of Object.entries(tests)) {
-    if (!name.includes(arg("--only") ?? "")) continue;
+    if (!new RegExp(arg("--only") ?? "").test(name)) continue;
     try { await test(); console.log("PASS", name); } catch (e) { failed++; console.log("FAIL", name, String(e.message).slice(0, 400)); }
   }
 };
@@ -329,7 +402,7 @@ try {
 
   await tab("Fetch.disable");
   await tab("Page.navigate", { url: `chrome-extension://${id}/popup.html` });
-  await run({ async "Sinhala and Tamil: chosen in the small window, used in the warning, the masks stay"() {
+  await run({ async "Sinhala and Tamil: chosen in the small window, used at the marks and in the window, the masks stay"() {
     const texts = JSON.parse(readFileSync(join(ROOT, "chrome-extension/texts.js"), "utf8").replace("globalThis.PII_TEXTS = ", "").trim().replace(/;$/, ""));
     for (const language of ["si", "ta", "en"]) {
       const t = texts[language];
@@ -340,21 +413,28 @@ try {
       await shot(`popup_${language}`);
       await tab("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
       await open("/rich"); await sleep(100); await type(TEXT);
+      const english = (seen) => seen.replaceAll(MORE.trim(), "").replace(/Kamal Perera|902483459V|0774829163|NIC|CVV|mage nama|eka|call|NAME_1|PHONE_1/g, "").match(/[A-Za-z]{2,}/);
       await pointAt((await marked(3))[0]);
-      assert.ok(textOf(await until(async () => (await drawn("tip"))[0], "the popup")).includes(t.level_stop), `${language}: popup`);
-      await shot(`live_${language}`); await move(5, 5); await key("Enter");
-      const seen = await dialog();
-      for (const part of [t.ticked, t.preview, t.reread, t.edit, t.send, t.level_stop, "1990-09-04", MASKED]) assert.ok(seen.includes(part), `${language}: ${part}`);
-      if (language !== "en") assert.doesNotMatch(seen.replace(/Kamal Perera|902483459V|0774829163|NIC|CVV|mage nama|eka|call|NAME_1|PHONE_1/g, ""), /[A-Za-z]{2,}/);
-      await shot(`warning_${language}`);
+      const small = await until(tipText, "the popup");
+      assert.ok(small.includes(t.level_stop) && small.includes(t.options), `${language}: popup`);
+      await shot(`live_${language}`);
+      const all = t.mask_all.replace("{1}", 3), card = await openMark(3, 0);
+      for (const part of [t.mask_one, t.keep_one, all, t.why, t.level_stop, "1990-09-04"]) assert.ok(card.includes(part), `${language}: ${part}`);
+      if (language !== "en") assert.equal(english(card), null);
+      await shot(`options_${language}`);
       if (language === "si") {
-        await press(t.why);
-        await until(async () => textOf((await ours("DIALOG"))[0]).includes(t.why_points), "the words", 30000);
+        await choose(t.why);
+        await until(async () => (await tipText()).includes(t.why_points), "the words", 30000);
         await sleep(150); await shot("shap_si");
       }
-      await press(t.mask);
-      await until(async () => (await sent()).length, "sent");
-      assert.deepEqual(await sent(), [MASKED]);
+      await choose(all); await marked(0); await sleep(100); await key("Enter"); await wasSent(MASKED);
+      await focus(); await type(TEXT); await key("Enter"); await until(async () => (await toast()).includes(one(t.look)), `${language}: held`);
+      await open("/rich"); await type(LONG); await key("Enter");
+      const seen = await dialog();
+      for (const part of [t.ticked, t.preview, t.reread, t.edit, t.send, t.level_stop, "1990-09-04", MASKED]) assert.ok(seen.includes(part), `${language}: ${part}`);
+      if (language !== "en") assert.equal(english(seen), null);
+      await shot(`warning_${language}`);
+      await press(t.mask); await wasSent(LONG_MASKED);
     }
     await tab("Fetch.disable"); await tab("Page.navigate", { url: `chrome-extension://${id}/popup.html` });
   }, async "the small window of the extension shows that the service runs"() { await until(() => js(`document.getElementById("state")?.textContent==="● Running"`), "Running"); assert.equal(await js(`document.getElementById("command").offsetParent`), null); await shot("popup"); } });

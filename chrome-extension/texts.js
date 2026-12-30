@@ -40,7 +40,12 @@ globalThis.PII_TEXTS = {
   "popup_on": "Running",
   "popup_on_more": "Model {1}. Your text stays on this computer until you send it.",
   "popup_where": "Works on chatgpt.com. Attached files are not checked.",
-  "popup_language": "Language of the warnings"
+  "popup_language": "Language of the warnings",
+  "mask_one": "Mask it",
+  "mask_all": "Mask all ({1})",
+  "keep_one": "Keep it",
+  "look": "Not sent yet. Personal data is marked in your message. Click a mark to choose. To send it as it is, press send again.",
+  "options": "Click for options"
  },
  "si": {
   "level_stop": "නවතින්න",
@@ -83,7 +88,12 @@ globalThis.PII_TEXTS = {
   "popup_on": "ක්‍රියා කරනවා",
   "popup_on_more": "ආකෘතිය {1}. ඔබ යවන තුරු පණිවිඩය මේ පරිගණකයේම තියෙනවා.",
   "popup_where": "chatgpt.com හි වැඩ කරනවා. අමුණන ගොනු පරීක්ෂා කරන්නේ නැහැ.",
-  "popup_language": "අනතුරු ඇඟවීම්වල භාෂාව"
+  "popup_language": "අනතුරු ඇඟවීම්වල භාෂාව",
+  "mask_one": "මෙය සඟවන්න",
+  "mask_all": "සියල්ල සඟවන්න ({1})",
+  "keep_one": "එය තියන්න",
+  "look": "තවම යැව්වේ නැහැ. ඔබේ පණිවිඩයේ පෞද්ගලික තොරතුරු ලකුණු කරලා තියෙනවා. තෝරන්න ලකුණක් ක්ලික් කරන්න. මේ විදියටම යවන්න නම්, ආයෙත් යවන්න.",
+  "options": "විකල්ප බලන්න ක්ලික් කරන්න"
  },
  "ta": {
   "level_stop": "நிறுத்துங்கள்",
@@ -126,6 +136,11 @@ globalThis.PII_TEXTS = {
   "popup_on": "இயங்குகிறது",
   "popup_on_more": "மாதிரி {1}. நீங்கள் அனுப்பும் வரை உங்கள் செய்தி இந்தக் கணினியிலேயே இருக்கும்.",
   "popup_where": "chatgpt.com இல் வேலை செய்யும். இணைக்கப்பட்ட கோப்புகள் சரிபார்க்கப்படுவதில்லை.",
-  "popup_language": "எச்சரிக்கைகளின் மொழி"
+  "popup_language": "எச்சரிக்கைகளின் மொழி",
+  "mask_one": "இதை மறை",
+  "mask_all": "அனைத்தையும் மறை ({1})",
+  "keep_one": "அப்படியே வை",
+  "look": "இன்னும் அனுப்பப்படவில்லை. உங்கள் செய்தியில் தனிப்பட்ட தகவல்கள் குறிக்கப்பட்டுள்ளன. தேர்வு செய்ய, ஒரு குறியைக் கிளிக் செய்யுங்கள். அப்படியே அனுப்ப, மீண்டும் அனுப்புங்கள்.",
+  "options": "விருப்பங்களுக்குக் கிளிக் செய்யுங்கள்"
  }
 };

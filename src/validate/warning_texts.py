@@ -26,7 +26,7 @@ EXAMPLES = {"Your message": ["a phone number"], "A name with": ["an address"], "
             "This could": ["a person's name"], "This one": ["1990-09-04"], "It says": ["1990-09-04"], "birth date": ["1990-09-04"],
             "The language model": ["a password"], "It has the form of an {1}": ["IPv4"], "It starts with {1}, a": ["077"],
             "It starts with {1}, the": ["081", "Kandy"], "It starts like": ["Visa"], "It has the form of a number": ["WP"], "A word": ["phone"],
-            "But the words": ["an account number"], "Model": ["xlmr_b3"]}
+            "But the words": ["an account number"], "Model": ["xlmr_b3"], "Mask all": ["3"]}
 
 
 def blanks(text: str) -> list[str]:
@@ -63,6 +63,11 @@ def problems(answer: dict, now: dict[str, dict]) -> list[str]:
     return out
 
 
+def complete(answer: dict) -> bool:
+    """The speaker read every text there is now. A page made before a text was added does not count as complete."""
+    return bool(answer.get("read_all")) and answer.get("texts") == len(load(answer["language"]))
+
+
 def apply(answer: dict) -> int:
     """Writes the corrections, all or none. -> how many texts changed"""
     language = answer["language"]
@@ -76,7 +81,7 @@ def apply(answer: dict) -> int:
     for i, text in new.items():
         where, key = i.split(":", 1)
         (all_texts[language] if where == "window" else sentences["texts"])[key] = text
-    if answer.get("read_all"):
+    if complete(answer):
         sentences["review"] = "native_speaker"
     _sentences(language).write_text(json.dumps(sentences, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
     WINDOW.write_text(_START + json.dumps(all_texts, ensure_ascii=False, indent=1) + ";\n", encoding="utf-8", newline="\n")
@@ -185,7 +190,7 @@ def main(argv: list[str] | None = None) -> None:
     else:
         answer = json.loads(a.answers.read_text(encoding="utf-8-sig"))
         try:
-            print(f"{apply(answer)} texts changed, review: {'native_speaker' if answer.get('read_all') else 'not finished'}")
+            print(f"{apply(answer)} texts changed, review: {'native_speaker' if complete(answer) else 'not finished: texts are missing in this answer'}")
         except ValueError as e:
             raise SystemExit(str(e)) from None
 
