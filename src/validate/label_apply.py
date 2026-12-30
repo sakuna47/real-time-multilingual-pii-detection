@@ -88,6 +88,11 @@ def check_rulings(rulings: dict, records: dict[str, dict]) -> None:
     check({"records": {rid: {**x, "end": "ok"} for rid, x in rulings.items()}}, records)
 
 
+def applied(rec: dict | None, ruling: dict) -> bool:
+    """A person's answer already changed this prompt, so the ruling belongs to its older version."""
+    return bool(rec) and rec["validation"]["status"] == "human_verified" and ruling["fingerprint"] != fingerprint(rec)
+
+
 def against_rulings(answers: list[dict], rulings: dict) -> dict:
     """Where a person's answer differs from the ruling. For information only: the answers stay as they are."""
     differs, seen = [], set()
@@ -161,7 +166,12 @@ def write(folder: Path, answers: list[dict], date: str) -> dict:
             if fingerprint(r) != x["fingerprint"]:
                 raise ValueError(f"{r['id']}: data/validated holds another version of this prompt")
             found.add(r["id"])
-            hit, edited, v = True, False, r.setdefault("validation", {})
+            edited, v = False, r.setdefault("validation", {})
+            if x["end"] == "ok" and v.get("status") == "human_verified" and corrected(r, x["labels"]) == r["spans"] \
+                    and any(h.get("annotator") == a["annotator"] and h.get("verdict") == "ok" for h in v.get("human") or []):
+                stats["already_there"] += 1         # a second file of the same person repeats this answer
+                continue
+            hit = True
             if x["end"] == "ok":
                 spans = corrected(r, x["labels"])
                 edited = spans != r["spans"]
@@ -197,6 +207,7 @@ def main(argv: list[str] | None = None) -> int:
     pairs = [x for i, a in enumerate(answers) for b in answers[i + 1:] if (x := agreement(a, b))]
     path = data_root() / "review" / "test" / "rulings.json"
     rulings = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    rulings = {i: x for i, x in rulings.items() if not applied(records.get(i), x)}
     check_rulings(rulings, records)
     report = {"date": utc_now(), "all": quality(answers, records), "agreement": pairs, "rulings_for_information": against_rulings(answers, rulings),
               **{f"{a['sheet']}_{a['annotator']}": quality([a], records) for a in answers}}

@@ -17,12 +17,14 @@ from ..common.paths import data_root
 from ..ner.errors import analyse, load_predictions
 from ..ner.predict import score
 from ..pii_data.record import XLMR_LABELS, iter_jsonl
+from ..validate.refresh_test import require_frozen
 from .merge import LIMITS, MERGE_VERSION, Limits, merge, type_of
 from .regex_engine import ENGINE_VERSION, Detection, detect
 
 ALONE = 0.9          # score limit of XLM-R without the merger, as reported by src/ner/report.py
 ALL_TYPES = (*XLMR_LABELS, "CREDIT_CARD", "VEHICLE_NUMBER")
-FILES = {"validate": "sri_lankan/dev.jsonl", "validate_mixed": "sri_lankan_mixed/validate_mixed.jsonl"}
+FILES = {"validate": "sri_lankan/dev.jsonl", "validate_mixed": "sri_lankan_mixed/validate_mixed.jsonl",
+         "test": "sri_lankan/test.jsonl", "test_mixed": "sri_lankan_mixed/test_mixed.jsonl"}
 
 
 def gold_all(rec: dict) -> list[tuple[int, int, str]]:
@@ -61,6 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     result = {"model": args.model, "engine_version": ENGINE_VERSION, "merge_version": MERGE_VERSION, "limits": vars(LIMITS)}
     for split in args.splits:
+        require_frozen(split)
         records = list(iter_jsonl(data_root() / "splits" / FILES[split]))
         saved = load_predictions(data_root() / "results" / "ner" / "predictions" / f"{args.model}_{split}.jsonl")
         result[split] = {k: report(records, v) for k, v in answers(records, saved).items()}

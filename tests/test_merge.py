@@ -10,8 +10,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.stdout.reconfigure(encoding="utf-8")
 
 from src.detect.evaluate_merge import FILES, answers, gold_all, report  # noqa: E402
+from src.detect.evaluate_merge import main as evaluate  # noqa: E402
 from src.detect.merge import LIMITS, Detector, merge, type_of  # noqa: E402
 from src.detect.regex_engine import detect  # noqa: E402
+from src.validate import refresh_test as rt  # noqa: E402
 
 
 def span(text, value, label, score=0.99):
@@ -105,7 +107,15 @@ def test_evaluation_counts_all_types_and_refuses_test():
     assert len(gold_all(rec)) == 2
     assert report([rec], got["merged"])["micro"]["f1"] == 1.0
     assert report([rec], got["regex"])["micro"]["fn"] == report([rec], got["xlmr"])["micro"]["fn"] == 1
-    assert not any("test" in f for f in (*FILES, *FILES.values()))
+    assert {f for f in FILES if f.startswith("test")} == {k for k, v in FILES.items() if "test" in v} == {"test", "test_mixed"}
+    old, rt.data_root = rt.data_root, lambda: Path("no such folder")
+    try:
+        evaluate(["test"])
+        raise AssertionError("test was scored without a freeze")
+    except SystemExit as e:
+        assert "not frozen" in str(e), e
+    finally:
+        rt.data_root = old
 
 
 if __name__ == "__main__":

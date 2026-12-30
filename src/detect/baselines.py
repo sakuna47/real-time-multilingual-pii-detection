@@ -6,7 +6,7 @@
 The tools live in their own environment (requirements-baselines.txt), so they cannot change the versions our model uses.
 
 Fairness rules
-- Same prompts and same scoring for every system. The test split is not offered here until it is frozen.
+- Same prompts and same scoring for every system. The test split is refused until it is frozen.
 - Each tool gets its own score limit, chosen on a sample of **train** (`TUNE`), never on the split that is reported.
 - Two scores: `exact` (start, end and type) and `overlap` (same type, any shared character, one to one), because the tools
   cut names and addresses differently from our rules.
@@ -29,9 +29,11 @@ from typing import Callable
 
 from ..common.paths import data_root
 from ..pii_data.record import iter_jsonl
+from ..validate.refresh_test import require_frozen
 from .evaluate import prf
 
-FILES = {"train": "sri_lankan/train.jsonl", "validate": "sri_lankan/dev.jsonl", "validate_mixed": "sri_lankan_mixed/validate_mixed.jsonl"}
+FILES = {"train": "sri_lankan/train.jsonl", "validate": "sri_lankan/dev.jsonl", "validate_mixed": "sri_lankan_mixed/validate_mixed.jsonl",
+         "test": "sri_lankan/test.jsonl", "test_mixed": "sri_lankan_mixed/test_mixed.jsonl"}
 TUNE = 500                                                       # train prompts used to choose a tool's score limit
 GRID = (0.0, 0.1, 0.2, 0.3, 0.35, 0.4, 0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95)
 
@@ -215,6 +217,7 @@ def compare(splits: list[str], tools: list[str], model: str) -> dict:
         limits[t] = best_limit([train[i] for i in saved], saved, gold_of)
     result: dict = {"limits": limits, "tune_prompts": TUNE, "models": {t: MODELS[t] for t in tools}, "our_model": model, "types": all_types}
     for split in splits:
+        require_frozen(split)
         records = load(split)
         saved = {t: {i: x["spans"] for i, x in saved_answers(t, split).items()} for t in tools}
         ids = [i for i in records if all(i in s for s in saved.values())]
@@ -266,6 +269,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.cmd == "run":
         for split in args.splits:
+            require_frozen(split)
             records = list(iter_jsonl(data_root() / "splits" / FILES[split]))
             run(args.tool, split, pick(records, min(TUNE, args.sample or TUNE) if split == "train" else args.sample), args.part)
         return 0

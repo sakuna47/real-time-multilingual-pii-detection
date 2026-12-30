@@ -1,4 +1,4 @@
-# Status (last updated 2026-12-28)
+# Status (last updated 2026-12-30)
 
 Update this file whenever a meaningful step finishes. Numbers below are exact unless marked "estimate".
 
@@ -19,10 +19,10 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 10 | AI4Privacy: XLM-R stage A training data, and 937 prompts translated through the same engine (run 2) | done |
 | 11 | XLM-R training, stages A and B | **done**: `xlmr_b3` with score limit 0.9, validate F1 .958 on its 12 types. Learning curve and stage A ablation not started |
 | 11a | L1 regex engine (`src/detect`, engine 2.0) | **done**, rebuilt after review, versions 1.0 and 2.0 both reported; cue words need native review |
-| 11b | Merger of L1 and L2 (`src/detect/merge.py` 1.0) | **done**, tuned on validate: F1 .963, mixed .973; test not scored |
-| 11c | Comparison with Presidio, spaCy, GLiNER | **done on validate** (F1 .319, .105, .658); test after the freeze |
+| 11b | Merger of L1 and L2 (`src/detect/merge.py` 1.0) | **done**, tuned on validate: F1 .963, mixed .973; test .963, mixed .971 |
+| 11c | Comparison with Presidio, spaCy, GLiNER | **done on validate** (F1 .319, .105, .658) and on test (.312, .104, .664; ours .963) |
 | 12 | Label set v2 (BANK_ACCOUNT, CREDIT_CARD, VEHICLE_NUMBER): code, tests, re-import, DeepSeek run, checks, splits | **done**; 1,974 v2 records **not human-reviewed yet** (sheet `data/review/v2_types.html`) |
-| 13 | Human check of the test labels, freeze, one final test score | pages ready, **waiting for the speakers** |
+| 13 | Human check of the test labels, freeze, one final test score | answers applied 2026-12-30 (216 of 2,930 test prompts human-checked, with labels shown); **frozen and scored once: F1 .963** (section "Final test score") |
 | 14 | Faster inference without a GPU (target p95 under 200 ms) | **set aside by the user** (a typical check is hardly noticeable); p95 now 270 to 530 ms |
 | 15 | Explained warnings and masking (L3, `src/detect/warn.py` 1.0) | **done** in English; Sinhala/Tamil texts not started |
 | 15a | SHAP: on a click in the app, and a study on validate | **done** |
@@ -467,6 +467,49 @@ All 14 types, exact spans. XLM-R alone uses limit 0.9 and cannot find cards or v
 - Invented example for the thesis, same number 0774829163 as PHONE: "Please call me on ..." 1.00; "My courier tracking number is ..." .33;
   "mage courier eke number eka ..." .00.
 - Limits: hidden words become `<mask>`, a kind of text the model never sees in use. Two words that only work together share the points equally.
+
+## Speakers' answers, received 2026-12-30
+
+Pages **with our labels shown** (`data/review/own_data/*_with_labels.html` for a3 and a2, `data/review/test/review_sinhala.html` for a1).
+Compared with `label_apply.quality`. **Applied on 2026-12-30** (the user chose to use these answers instead of a page without labels).
+
+| File | Finished | Our labels in them | Kept | Changed |
+|---|---:|---:|---:|---|
+| Sinhala a1 (143 of 150) | 143 | 351 | 351 | none |
+| Sinhala a3 (50 of 50) | 50 | 145 | 144 | an insurance policy number: BANK_ACCOUNT -> ID_NUMBER, as in `rulings.json` |
+| Tamil a2 (50 of 50, second file) | 50 | 147 | 147 | none |
+
+- **No Cohen's kappa from these files:** the labels were shown, and Tamil has only one person. This is a check of labels, not independent marking.
+- Showing the labels hides errors: a1 and a3 both kept an invoice number as BANK_ACCOUNT, and a1 a shipment number as VEHICLE_NUMBER, against the
+  project's own rules. a1 left out the text with the policy number.
+- Tamil came in two files: 41 finished and 1 "not sure" first, then all 50 from a page that kept these answers (`build_tamil_full.py`). The user
+  received the second file and the signed form of 30 December from the reviewer by WhatsApp. **That form matches its file; use only that one.** The form of
+  28 December holds the Sinhala numbers, and a version of it with edited numbers must not be used. The Sinhala form matches its file.
+- Applied: 195 prompts set to human_verified (186, then 9 more from the second Tamil file), 1 label changed, also in the one mixed prompt made from it. Test 2,930 and test_mixed 1,200 as before;
+  train and validate byte for byte the same; leakage gates all met. Backups: `data/backup_pre_speakers_20261230`, `data/backup_pre_tamil50_20261230`.
+- Not confirmed by the user: who wrote a1, and that it was done without an AI tool. It changed no label.
+- In the thesis: "native speakers checked the labels, shown to them, of 195 test prompts". Not "independent annotation", and no kappa.
+
+## Final test score, 2026-12-30 (made once; do not tune anything on it)
+
+Test files frozen first (`data/splits/test_freeze.json`, check with `refresh_test --check`); scoring refuses unfrozen or changed test files.
+Local model gave the saved Colab answers on 100 of 100 validate prompts. `src/detect/final_test.py` -> `data/results/test/final.json` (never overwritten).
+
+| Merged detector | Prompts | P | R | F1 | 95% interval | Validate F1 |
+|---|---:|---:|---:|---:|---|---:|
+| test | 2,930 | .967 | .959 | **.963** | .958 to .968 | .963 |
+| test, human-checked part | 216 | .968 | .965 | .967 | .945 to .985 | - |
+| test_mixed | 1,200 | .969 | .973 | **.971** | .962 to .978 | .973 |
+
+- Alone on test: regex .498 (it finds only 6 types), XLM-R .930 (it has no card and plate types). Macro F1 merged .972.
+- Clean prompts flagged: 28 of 865 (3.2%; validate 21 of 549). Look-alikes flagged: 15 of 971 (test), 22 of 740 (test_mixed).
+- Values missed completely: 156 of 6,680 (2.3%), of these 107 PERSON and 26 LOCATION.
+- Weakest types: LOCATION .895, BANK_ACCOUNT .935 (validate .964), ADDRESS .941, PERSON .942. All others .978 or more.
+- Ready-made tools on the same test prompts (`data/results/test/baselines.json`, limits chosen on train; F1 exact / overlap / clean prompts flagged of 865):
+  spaCy .104 / .141 / 334, Presidio .312 / .352 / 715, GLiNER .664 / .750 / 197, ours .963 / .976 / 28. On test_mixed .096, .341, .675, ours .971.
+- Say in the thesis: the full detector was scored on test once, but the regex layer alone had been scored on it before (engine 1.0 and 2.0, section "L1 regex engine").
+- Page for the supervisor: `python -m src.ner.report 4_final_test` -> `data/results/report/4_final_test.html` (.png beside it).
+- Limit: test comes from the same generation pipeline as train, so this says nothing about real users' prompts.
 
 ## Immediate next steps (in order)
 

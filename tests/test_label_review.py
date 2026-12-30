@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT))
 from src.pii_data.record import iter_jsonl, validate_record  # noqa: E402
 from src.validate import label_apply as la  # noqa: E402
 from src.validate import label_review as lr  # noqa: E402
+from src.validate import refresh_test as rt  # noqa: E402
 
 
 def rec(i=0, text="mama Kamal, call 0774829163", spans=((5, 10, "PERSON"), (17, 27, "PHONE")), variety="si-rom", dataset="x/WildChat-1M"):
@@ -123,6 +124,89 @@ def test_rulings_never_change_a_persons_answer():
     assert not la.against_rulings([answer(r, [[5, 10, "PERSON"]])], rule)["person_chose_otherwise"]
     assert la.against_rulings([answer(other, [])], rule)["not_answered"] == [r["id"]]
     assert fails(la.check_rulings, {r["id"]: {**rule[r["id"]], "fingerprint": "old"}}, {r["id"]: r})
+
+
+def test_second_file_of_the_same_person_adds_only_what_is_new():
+    a, b = rec(1), rec(2)
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "x.jsonl"
+        path.write_text("".join(json.dumps(r) + "\n" for r in (a, b)), encoding="utf-8")
+        same = [[5, 10, "PERSON"], [17, 27, "PHONE"]]
+        first, both = answer(a, same), answer(a, same)
+        both["records"] |= answer(b, same)["records"]
+        la.write(Path(d), [first], "2026-12-30")
+        stats = la.write(Path(d), [both], "2026-12-31")
+        rows = list(iter_jsonl(path))
+        assert stats["human_verified"] == 1 and stats["already_there"] == 1, stats
+        assert [len(r["validation"]["human"]) for r in rows] == [1, 1]
+        assert la.write(Path(d), [{**both, "annotator": "a9"}], "2026-12-31")["human_verified"] == 2, "another person is added"
+
+
+def test_ruling_of_a_prompt_that_was_already_corrected_is_left_out():
+    r = rec(1)
+    assert not la.applied(r, {"fingerprint": "old"}) and not la.applied(None, {"fingerprint": "old"})
+    r["validation"]["status"] = "human_verified"
+    assert la.applied(r, {"fingerprint": "old"}) and not la.applied(r, {"fingerprint": lr.fingerprint(r)})
+
+
+def _mix(i, *parts, text="x 0774829163", spans=((2, 12, "PHONE"),)):
+    m = rec(i, text, spans)
+    return {**m, "id": f"mix:si:{i}", "ext": {**m["ext"], "mixed_from": [p["id"] for p in parts]}}
+
+
+def test_refresh_changes_a_type_in_test_and_in_the_mixed_prompt():
+    a, b = rec(1), rec(2)
+    new = copy.deepcopy(a)
+    new["spans"][1]["label"] = "BANK_ACCOUNT"
+    new["validation"]["status"] = "human_verified"
+    test, mixed, stats = rt.refresh([a, b], [_mix(1, a), _mix(2, b)], {a["id"]: new, b["id"]: b})
+    assert [s["label"] for s in test[0]["spans"]] == ["PERSON", "BANK_ACCOUNT"] and test[1] == b and test[0]["split"] == "test"
+    assert [m["spans"][0]["label"] for m in mixed] == ["BANK_ACCOUNT", "PHONE"] and stats["mixed_changed"] == ["mix:si:1"]
+    assert a["spans"][1]["label"] == "PHONE", "the input was changed"
+
+
+def test_refresh_drops_rejected_and_stops_at_what_it_cannot_do():
+    a, b = rec(1), rec(2)
+    bad = {**copy.deepcopy(a), "validation": {"status": "human_rejected"}}
+    test, mixed, _ = rt.refresh([a, b], [_mix(1, a), _mix(2, b)], {a["id"]: bad, b["id"]: b})
+    assert [r["id"] for r in test] == [b["id"]] and [m["id"] for m in mixed] == ["mix:si:2"]
+    fewer = {**copy.deepcopy(a), "spans": a["spans"][:1]}
+    assert fails(rt.refresh, [a], [_mix(1, a)], {a["id"]: fewer}) and rt.refresh([a, b], [_mix(2, b)], {a["id"]: fewer, b["id"]: b})[2]["test_labels_changed"] == [a["id"]]
+    assert fails(rt.refresh, [a], [], {a["id"]: {**a, "text": "another text 0774829163xxxxx"}})
+
+
+def test_scoring_is_refused_until_the_test_files_are_frozen():
+    def refused():
+        try:
+            rt.require_frozen("test_mixed")
+        except SystemExit:
+            return True
+        return False
+    old = rt.data_root
+    with tempfile.TemporaryDirectory() as d:
+        rt.data_root = lambda: Path(d)
+        try:
+            for f in (rt.TEST, rt.MIXED):
+                (Path(d) / "splits" / f).parent.mkdir(parents=True)
+                (Path(d) / "splits" / f).write_text("a", encoding="utf-8")
+            assert refused() and rt.require_frozen("validate") is None
+            frozen = Path(d) / "splits" / "test_freeze.json"
+            frozen.write_text(json.dumps({"sha256": rt.digests(Path(d) / "splits")}), encoding="utf-8")
+            assert not refused()
+            (Path(d) / "splits" / rt.TEST).write_text("b", encoding="utf-8")
+            assert refused(), "a changed test file was accepted"
+        finally:
+            rt.data_root = old
+
+
+def test_interval_of_f1_draws_whole_groups():
+    from src.detect.final_test import interval
+    rows = [{**rec(i), "group": f"g{i // 2}"} for i in range(40)]
+    right = [[{"start": 5, "end": 10, "label": "PERSON"}, {"start": 17, "end": 27, "label": "PHONE"}] for _ in rows]
+    assert interval(rows, right) == [1.0, 1.0] and interval(rows, [[] for _ in rows]) == [0.0, 0.0]
+    half = [x if i % 4 < 2 else [] for i, x in enumerate(right)]
+    low, high = interval(rows, half)
+    assert low < 2 / 3 < high and interval(rows, half) == [low, high]
 
 
 if __name__ == "__main__":

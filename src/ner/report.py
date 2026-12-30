@@ -1,9 +1,10 @@
 """Report pages for people: data analysis (EDA), preprocessing and XLM-R results, as HTML.
 
-    python -m src.ner.report          # -> data/results/report/{1_eda,2_preprocessing,3_results}.html
+    python -m src.ner.report              # -> data/results/report/{1_eda,2_preprocessing,3_results,4_final_test}.html
+    python -m src.ner.report 4_final_test # only this page
 
 Every number about the data and the scores is read from data/splits, data/validated and data/results/ner. The pages
-hold counts and scores only, no record text. XLM-R scores are from validate: the test split is not scored yet.
+hold counts and scores only, no record text. Page 3 is from validate; page 4 shows the one final test score.
 """
 
 from __future__ import annotations
@@ -196,10 +197,63 @@ def results() -> str:
                 "the best epoch and the score limit were chosen on this data. The test set is not scored yet.")
 
 
-def main() -> int:
+def final_test() -> str:
+    """The one final test score (src.detect.final_test) and the ready-made tools on the same prompts."""
+    folder = data_root() / "results"
+    load = lambda n: json.loads((folder / n).read_text(encoding="utf-8"))  # noqa: E731
+    final, tools, before, speed = load("test/final.json"), load("test/baselines.json"), load("merge_xlmr_b3.json"), load("baselines/speed_and_ablation.json")
+    f = lambda x: f"{x:.3f}"  # noqa: E731
+    test, mixed, val = final["test"]["merged"], final["test_mixed"]["merged"], before["validate"]["merged"]
+    names = {"merged": "Our detector (regex + XLM-R)", "xlmr": "XLM-R alone", "gliner": "GLiNER", "regex": "Regex alone", "presidio": "Presidio", "spacy": "spaCy"}
+    systems, on_mixed = tools["test"]["systems"], tools["test_mixed"]["systems"]
+    if round(systems["merged"]["micro"]["f1"], 3) != round(test["micro"]["f1"], 3):
+        raise ValueError("the two score files do not agree")
+    order = sorted(names, key=lambda k: -systems[k]["micro"]["f1"])
+
+    def flagged(k: str) -> tuple[int, int]:
+        x = systems[k]["prompts"]
+        return x["fp"], x["fp"] + x["tn"]
+
+    chart = "".join(f'<div class=bar style="--w:290px;height:38px"><span>{names[k]}</span><div><i style="height:22px;width:{85 * systems[k]["micro"]["f1"]:.1f}%'
+                    f'{"" if k == "merged" else ";background:#9a9a9a"}"></i><em style="color:#191919;font-size:17px">{f(systems[k]["micro"]["f1"])}</em></div></div>' for k in order)
+    compare = [[names[k], f(m["precision"]), f(m["recall"]), f(m["f1"]), f(systems[k]["overlap"]["f1"]), f(on_mixed[k]["micro"]["f1"]),
+                f"{flagged(k)[0] / flagged(k)[1]:.0%} <span style='color:#666;font-weight:400'>({flagged(k)[0]})</span>"] for k in order for m in [systems[k]["micro"]]]
+    rows = [[TYPES[k], f"{v['tp'] + v['fn']:,}", f(v["precision"]), f(v["recall"]), f(v["f1"]), f(val["by_type"][k]["f1"])]
+            for k, v in sorted(test["by_type"].items(), key=lambda x: -x[1]["f1"])]
+    rows.append(["All types together (micro)", f"{test['micro']['tp'] + test['micro']['fn']:,}", *(f(test["micro"][x]) for x in ("precision", "recall", "f1")), f(val["micro"]["f1"])])
+    rows.append(["Average over types (macro F1)", "", "", "", f(test["macro_f1"]), f(val["macro_f1"])])
+    style = [[STYLES[k], f(v["f1"]), f(val["by_variety"][k]["f1"])] for k, v in sorted(test["by_variety"].items(), key=lambda x: -x[1]["f1"])]
+    span = lambda r: "{:.3f} to {:.3f}".format(*r["f1_95"])  # noqa: E731
+    ms = speed["latency_ms_60_validate_prompts"]
+    fast = [[names[k], f"{ms[j]['median']:,.0f} ms", f"{ms[j]['p95']:,.0f} ms"] for k, j in (("spacy", "spacy"), ("presidio", "presidio"), ("merged", "ours"), ("gliner", "gliner"))]
+    bad, clean = flagged("merged")
+    missed, values = test["values_missed_completely"]["n"], test["micro"]["tp"] + test["micro"]["fn"]
+    tile = lambda big, small: f"<div class=tile><b>{big}</b>{small}</div>"  # noqa: E731
+    body = f"""<div class=row>{tile(f(test["micro"]["f1"]), f"F1 on {test['records']:,} test prompts<br>95% interval {span(test)}")}
+{tile(f(mixed["micro"]["f1"]), f"F1 on {mixed['records']:,} mixed prompts with look-alike numbers<br>95% interval {span(mixed)}")}
+{tile(f"{missed / values:.1%}", f"of personal values missed completely<br>({missed} of {values:,})")}
+{tile(f"{bad / clean:.1%}", f"of clean prompts wrongly flagged<br>({bad} of {clean})")}</div>
+<div class=row><div><h2>F1 on the same {test["records"]:,} test prompts</h2>{chart}</div></div>
+<div class=row><div><h2>Comparison in detail</h2>{table(["Detector", "Precision", "Recall", "F1", "F1, partly right counts", "F1, mixed prompts", f"Clean prompts flagged, of {clean}"], compare, {1, 2, 3, 4, 5, 6}, {0})}
+<p class=note style="margin-top:10px">Here NIC and other ID numbers count as one type for every detector, because the ready-made tools have no name for an NIC. Regex covers 6 of the 14 types and XLM-R 12.
+GLiNER, Presidio and spaCy were not made for Sinhala or Tamil, and our model was trained on data of the same kind as the test set.</p></div></div>
+<div class=row><div style="flex:1.45"><h2>Our detector per type</h2>{table(["Personal data type", "Values", "Precision", "Recall", "F1", "F1, validate"], rows, {1, 2, 3, 4, 5}, {len(rows) - 2, len(rows) - 1})}</div>
+<div><h2>Our detector per language style</h2>{table(["Language style", "F1", "F1, validate"], style, {1, 2})}
+<h2 style="margin-top:28px">Time for one prompt, PC without a GPU</h2>{table(["Detector", "Typical", "Slowest 5% from"], fast, {1, 2}, {2})}
+<h2 style="margin-top:28px">Check of the test labels</h2><p style="margin:0">Two native speakers each checked the labels of 50 test prompts. The Sinhala speaker accepted 144 of 145 labels and the Tamil speaker 147 of 147. They saw our labels while checking.</p></div></div>"""
+    return page("Final results on the test set", TITLE, body,
+                "A value counts as correct only if its start, end and type are all exact, unless the column says otherwise. The test set was locked before this scoring, and the full detector was scored on it once. The regex rules alone had been scored on the test set before, in two versions; the model, "
+                "the score limits and the merging rules were chosen on train and validate. <b>Limit:</b> the test prompts come from the same generation process as the training data, "
+                "so these scores do not yet show how the detector works on real users' messages. Times were measured on 60 validate prompts.")
+
+
+def main(argv: list[str] | None = None) -> int:
+    only = set(sys.argv[1:] if argv is None else argv)
     out = data_root() / "results" / "report"
     out.mkdir(parents=True, exist_ok=True)
-    for name, build in (("1_eda", eda), ("2_preprocessing", preprocessing), ("3_results", results)):
+    for name, build in (("1_eda", eda), ("2_preprocessing", preprocessing), ("3_results", results), ("4_final_test", final_test)):
+        if only and name not in only:
+            continue
         Path(out / f"{name}.html").write_text(build(), encoding="utf-8")
         print(out / f"{name}.html")
     return 0

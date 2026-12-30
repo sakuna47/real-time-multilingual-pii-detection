@@ -65,8 +65,21 @@ def test_a_nic_named_as_another_id_counts():
     assert "ID_NUMBER" in b.one_id_types("presidio") and b.one_id_types("spacy") == {"PERSON", "LOCATION"}
 
 
-def test_test_split_is_not_offered():
-    assert not any("test" in k or "test" in v for k, v in b.FILES.items())
+def test_test_split_is_refused_until_it_is_frozen():
+    from src.validate import refresh_test as rt
+    old = rt.data_root
+    with tempfile.TemporaryDirectory() as d:
+        rt.data_root = lambda: Path(d)
+        try:
+            for call in (["run", "spacy", "test"], ["compare", "test_mixed", "--tools", "spacy"]):
+                try:
+                    b.main(call)
+                except SystemExit as e:
+                    assert "not frozen" in str(e), e
+                    continue
+                raise AssertionError(f"{call} was not refused")
+        finally:
+            rt.data_root = old
 
 
 def test_an_interrupted_run_continues():
