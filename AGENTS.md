@@ -6,6 +6,7 @@ Read this file first, then the documents it points to before changing anything.
 | Read next | What it answers |
 |---|---|
 | [docs/agents/STATUS.md](docs/agents/STATUS.md) | Where the work stands right now, what is unfinished, what to do next |
+| [docs/agents/ISSUES.md](docs/agents/ISSUES.md) | Open problems, limits and unanswered questions, numbered |
 | [docs/agents/ARCHITECTURE.md](docs/agents/ARCHITECTURE.md) | How the pipeline works, module by module, and where data lives |
 | [docs/agents/RUNBOOK.md](docs/agents/RUNBOOK.md) | Exact commands: setup, tests, local runs, Colab runs, resuming, costs, troubleshooting |
 | [docs/agents/DECISIONS.md](docs/agents/DECISIONS.md) | Decisions already made and why; do not re-open them without the user |
@@ -36,9 +37,9 @@ src/common/               data paths, secrets, run metadata, Colab helpers, uplo
 src/llm/                  provider adapters (Vertex/Gemini, DeepSeek, OpenRouter, mock), cache, retry, cost
 src/pii_data/             record validator, manifests, train/dev/test splits
 src/sources/              importers: Nemotron-PII, WildChat, Aya, multiNER, code-mix pools, FLORES
-src/sl_gen/               NIC/phone/persona/value generators, resources builder, hard negatives and their wordings
+src/sl_gen/               NIC/phone/persona/value generators, resources builder, hard negatives and their wordings, English prompts with Sri Lankan details (english_lk.py)
 src/translate/            placeholder-translation engine + translator benchmark
-src/detect/               L1 regex engine (NIC, phone, email, IP, card, plate), cue words, merger of L1 and L2 (merge.py), warnings and masking (warn.py), SHAP on request (explain.py) and its study (explain_study.py), evaluation, comparison with Presidio/spaCy/GLiNER (baselines.py), the one final test score (final_test.py), coverage of the password rule (password_check.py)
+src/detect/               L1 regex engine (NIC, phone, email, IP, card, plate), cue words, merger of L1 and L2 (merge.py), warnings and masking (warn.py), SHAP on request (explain.py) and its study (explain_study.py), evaluation, comparison with Presidio/spaCy/GLiNER (baselines.py), the one final test score (final_test.py), the ablation table (ablation.py), comparison of an old and a new model (compare_models.py), coverage of the password rule (password_check.py)
 src/ner/                  L2 XLM-R detector: token labels, stage A data, training, scoring, Colab pack
 backend/app.py            local detection service (FastAPI, 127.0.0.1 only) for the Chrome extension
 chrome-extension/         marks with options while typing on chatgpt.com, and a warning window for long texts (Manifest V3, plain JavaScript, no build step); browser test: scripts/test_extension.mjs
@@ -59,7 +60,7 @@ Windows PC, Python 3.14 in a virtualenv. Always use the venv interpreter:
 .venv/Scripts/python.exe -m pip install -r requirements.txt
 ```
 
-Run every test suite (276 tests, all offline, no keys needed) before committing:
+Run every test suite (294 tests, all offline, no keys needed) before committing:
 
 ```bash
 for t in tests/test_*.py; do .venv/Scripts/python.exe "$t" | tail -1; done
@@ -99,6 +100,7 @@ Most-used commands (details in the runbook):
 - **Sinhala/Tamil text written by the agent** (curated words, clauses) must be marked `needs_review` and reported
   to the user; the user is the native-speaker reviewer.
 - Keep `docs/agents/STATUS.md` current when you finish a meaningful step (what ran, numbers, what is next).
+- Keep `docs/agents/ISSUES.md` current: add a problem when it is found, close it when it is solved.
 
 ## Where to start
 

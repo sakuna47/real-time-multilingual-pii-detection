@@ -1,4 +1,4 @@
-# Status (last updated 2026-12-30)
+# Status (last updated 2026-12-31)
 
 Update this file whenever a meaningful step finishes. Numbers below are exact unless marked "estimate".
 
@@ -17,10 +17,11 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 8 | Stage 1 (~1,000 records, local) + human review | done |
 | 9 | Stage 2 on Colab (Nemotron + WildChat + Aya), merged locally | **done** — Sri Lankan dataset complete (see "Dataset assessment") |
 | 10 | AI4Privacy: XLM-R stage A training data, and 937 prompts translated through the same engine (run 2) | done |
-| 11 | XLM-R training, stages A and B | **done**: `xlmr_b3` with score limit 0.9, validate F1 .958 on its 12 types. Learning curve and stage A ablation not started |
+| 11 | XLM-R training, stages A and B | **done**: `xlmr_b3` with score limit 0.9, validate F1 .958 on its 12 types. Stage A alone is scored (11d). **`xlmr_b4` (English mixed in) is prepared, not trained.** Learning curve, and training without stage A, not started |
 | 11a | L1 regex engine (`src/detect`, engine 2.0) | **done**, rebuilt after review, versions 1.0 and 2.0 both reported; cue words need native review |
 | 11b | Merger of L1 and L2 (`src/detect/merge.py` 1.0, in the app 1.1) | **done**, tuned on validate: F1 .963, mixed .973; test .963, mixed .971 |
 | 11c | Comparison with Presidio, spaCy, GLiNER | **done on validate** (F1 .319, .105, .658) and on test (.312, .104, .664; ours .963) |
+| 11d | Ablation of the methodology chapter (`src/detect/ablation.py`) | **done**, configurations 1 to 7; 8 (implicit PII) is not built (section "Ablation") |
 | 12 | Label set v2 (BANK_ACCOUNT, CREDIT_CARD, VEHICLE_NUMBER): code, tests, re-import, DeepSeek run, checks, splits | **done**; 1,974 v2 records **not human-reviewed yet** (sheet `data/review/v2_types.html`) |
 | 13 | Human check of the test labels, freeze, one final test score | answers applied 2026-12-30 (216 of 2,930 test prompts human-checked, with labels shown); **frozen and scored once: F1 .963** (section "Final test score") |
 | 14 | Faster inference without a GPU (target p95 under 200 ms) | **set aside by the user** (a typical check is hardly noticeable); p95 now 270 to 530 ms |
@@ -29,6 +30,60 @@ Update this file whenever a meaningful step finishes. Numbers below are exact un
 | 16 | FastAPI backend (`backend/app.py`, API 1.2) | **done** |
 | 16a | Chrome extension (`chrome-extension/` 0.5.0, chatgpt.com only) | **done**, with options at the marks; tested on test pages; the user reports that 0.5.0 works on the real ChatGPT |
 | 17 | User study; implicit PII (build it or name it as future work) | not started, not decided |
+
+## Final English test score and second overfitting check, 2026-12-31
+
+- **English prompts with Sri Lankan details, test part, scored once with `xlmr_b3` and merger 1.1: F1 .960** (95% interval .953 to .967; P .957, R .963; macro .931;
+  1,679 prompts, 3,469 values, 42 missed completely). Regex alone .542, XLM-R alone .931. `data/results/test/final_english.json`, written once; the file is locked
+  (`splits/english_lk/test_freeze.json`). Validate had .958.
+- NIC .983, PHONE .980, PERSON .991, EMAIL 1.000. Weak: BANK_ACCOUNT .704 (44 wrong), ADDRESS .830, LOCATION .846, ID_NUMBER .870, PASSWORD .897.
+  Prompts with only a look-alike number: 44 of 300 flagged (14.7%).
+- **Overfitting** (whole detector, merger 1.1, `data/results/overfit_xlmr_b3.json`): 1,000 random train prompts F1 .992, validate .963, test .963. Gap 2.9 points. The splits hold
+  other shares of each source, so like with like: Nemotron .994 / .979 / .981 (gap 1.3), WildChat .992 (56 prompts only) / .942 / .953 (gap 3.9). Clean prompts flagged: 0 of 176
+  in train, 28 of 865 in test. Mild overfitting; validate and test agree, so the choices on validate did not overfit it.
+  For this check test and test_mixed were read again with merger 1.1: F1 .963 and .971, the same as the official score with 1.0.
+- `xlmr_b3` stays the final model; training `xlmr_b4` is set aside. If it is trained later, the English test part is no longer unused: say so.
+
+## English prompts with Sri Lankan details, and `xlmr_b4`, 2026-12-31
+
+- **New set `data/splits/english_lk`** (`src/sl_gen/english_lk.py`, no paid calls): 5,306 train / 1,155 validate / 1,679 test prompts, fully English, with NICs, local phones,
+  names and addresses. Real chat prompts (WildChat, placeholders from the paid runs), Nemotron documents, short sentences, look-alike numbers. The sentences and
+  look-alike wordings were written by the agent.
+- **`xlmr_b3` is already good at it. Whole detector (merger 1.1), validate: F1 .958** (P .955, R .962); regex alone .544, XLM-R alone .931. The English-only model
+  `xlmr_a` in its place: .688. So the low English score of the ablation (.784) is about foreign ID and phone formats, not about English as a language.
+- Weak in English: **30 of 200 prompts with only a look-alike number are flagged** (15%), mostly as BANK_ACCOUNT (36 wrong, F1 .667); driving licences 6 of 7 missed;
+  ADDRESS .834 and LOCATION .872 (edges, when the city is a value of its own).
+- The test part was scored once, see the section above (sha256 86bcec13...).
+- **`xlmr_b4` is prepared, not trained:** all 17,114 Sri Lankan prompts + 5,306 `english_lk` + 8,000 stage A prompts (`splits/english_mix`), from stage A, 5 epochs.
+  Notebook section 6; zip `data/export/ner_training.zip` (38.6 MB). The new English sentences also hold simple passwords.
+- After training: put the four answer files into `data/results/ner/predictions/`, then `python -m src.detect.compare_models xlmr_b3 xlmr_b4`. The rule is in DECISIONS.
+- Checked: no source prompt or text shared between the new train part and any validate or test set; all records valid; 294 tests; test files as frozen.
+
+## Ablation, 2026-12-31
+
+F1, exact start, end and type; NIC and other IDs count as one type. `data/results/test/ablation.json`, page `data/results/report/5_ablation.html` (.png).
+
+| Configuration | English (1,912) | NIC + phone | Code-mixed + romanised (1,684) | Test (2,930) | test_mixed (1,200) |
+|---|---:|---:|---:|---:|---:|
+| 1 Presidio | .360 | .616 | .300 | .312 | .341 |
+| 2 spaCy | .075 | .000 | .143 | .104 | .096 |
+| 3 Regex | .269 | .849 | .502 | .498 | .599 |
+| 4 XLM-R, English only (stage A) | **.961** | .447 | .539 | .539 | .541 |
+| 5 XLM-R, stages A and B | .801 | .995 | .927 | .930 | .941 |
+| 6 GLiNER | .523 | .822 | .659 | .664 | .675 |
+| 7 Regex + XLM-R + GLiNER | .796 | .995 | .951 | .953 | .963 |
+| Regex + XLM-R (used) | .784 | **.995** | **.963** | **.963** | **.971** |
+
+- **Sri Lankan data adds .391 F1** to XLM-R on test (.539 -> .930). The hybrid adds .033 to XLM-R alone, and GLiNER on top takes .010 away. 38 of 40 paired
+  differences are significant (10,000 rounds, Holm); not for NIC + phone: hybrid against XLM-R alone (+.001) and against configuration 7 (+.001).
+- **The price is English:** stage B lowers XLM-R from .961 to .801 on English prompts, mostly foreign social security, licence and national ID numbers (1,491 of
+  2,493 ID numbers lost). The hybrid loses another .017: it drops phones that the regex layer has no format for (228 that XLM-R had right, of 485; the rules know Sri Lankan
+  numbers and foreign ones with + or 00), and IDs that XLM-R calls NIC (111). Say it in the thesis. Nothing was changed because of it.
+- Limits: tools from train; stage A .95 and GLiNER inside 7 .99, both chosen on validate. Six systems give exactly the saved test scores, or the script stops.
+- The English prompts are the validate split of stage A, not a test split. Stage A had one epoch, so nothing was chosen on them. They come from the same generator as
+  its training data, which favours configuration 4.
+- 5 against 4 also differs in more than the language: 5 saw five more epochs, and mixed prompts with look-alikes. Stage B without stage A was not trained.
+- `xlmr_a` is now on the PC (`data/models/xlmr_a`); its answers repeat Colab's F1 (.957).
 
 ## Options at the marks instead of a window after send, 2026-12-31
 

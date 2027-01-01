@@ -55,6 +55,8 @@ py -m pip install -r requirements-train.txt
 py -m src.ner.data data/splits/sri_lankan/train.jsonl --examples 20        # spans lost by tokenising
 py -m src.ner.english                                                      # stage A data
 py -m src.sl_gen.mixed      # after every new split: -> data/splits/sri_lankan_mixed/ (free, 10 s)
+py -m src.sl_gen.english_lk names --part 1/3                               # names without a label, 20 min; 2/3 and 3/3 beside it
+py -m src.sl_gen.english_lk build                                          # English prompts with Sri Lankan details; then: mix
 py -m src.ner.pack                                                         # -> data/export/ner_training.zip
 py -m src.ner.train --out data/models/smoke --limit 160 --epochs 2 --batch-size 8 --max-len 256   # code check on CPU
 py -m src.validate.find_names --dry-run                        # missing PERSON labels: size and highest cost, no model
@@ -70,6 +72,9 @@ py -m src.ner.report        # EDA, preprocessing and results pages -> data/resul
 py -m src.validate.refresh_test --check          # are the frozen test files unchanged?
 py -m src.detect.password_check                  # simple passwords with and without the rule, on made-up prompts (resources/checks/passwords.json)
 py -m src.detect.final_test report               # shows the final test score (made once, data/results/test/final.json)
+py -m src.detect.final_test english              # the one English test score (shows the saved result)
+py -m src.detect.compare_models xlmr_b3 xlmr_b4  # keep the new model? validate prompts only, fixed rule, from saved answers
+py -m src.detect.ablation report                 # the ablation table from saved answers, 15 s; then: py -m src.ner.report 5_ablation
 py -m src.detect.baselines compare validate validate_mixed --out data/results/baselines/report.json
 py -m src.validate.label_review                                      # test-set check pages -> data/review/test/
 py -m src.detect.warn data/models/xlmr_b3 "mage nama Kamal, NIC eka 902483459V"   # the warning and the masked text

@@ -1,10 +1,11 @@
 """Report pages for people: data analysis (EDA), preprocessing and XLM-R results, as HTML.
 
-    python -m src.ner.report              # -> data/results/report/{1_eda,2_preprocessing,3_results,4_final_test}.html
+    python -m src.ner.report              # -> data/results/report/{1_eda,2_preprocessing,3_results,4_final_test,5_ablation}.html
     python -m src.ner.report 4_final_test # only this page
 
 Every number about the data and the scores is read from data/splits, data/validated and data/results/ner. The pages
-hold counts and scores only, no record text. Page 3 is from validate; page 4 shows the one final test score.
+hold counts and scores only, no record text. Page 3 is from validate; page 4 shows the one final test score,
+and page 5 the ablation (src.detect.ablation).
 """
 
 from __future__ import annotations
@@ -247,11 +248,48 @@ GLiNER, Presidio and spaCy were not made for Sinhala or Tamil, and our model was
                 "so these scores do not yet show how the detector works on real users' messages. Times were measured on 60 validate prompts.")
 
 
+def ablation() -> str:
+    """The configurations of the methodology chapter side by side (src.detect.ablation)."""
+    d = json.loads((data_root() / "results" / "test" / "ablation.json").read_text(encoding="utf-8"))
+    cols, names = d["columns"], d["names"]
+    heads = {"english": "English", "nic_phone": "NIC and phone", "mixed_script": "Code-mixed and romanised", "test": "Whole test set", "test_mixed": "Mixed with look-alikes"}
+    grey = "<br><span style='color:#666;font-weight:400;font-size:14px'>"
+
+    def cell(column: str, k: str) -> str:
+        x = cols[column]["systems"].get(k)
+        return f"{x['f1']:.3f}{grey}{x['f1_95'][0]:.3f} to {x['f1_95'][1]:.3f}</span>" if x else "not run yet"
+
+    shown = [k for k in names if k != "hybrid"] + ["hybrid"]
+    matrix = [[names[k], *(cell(c, k) for c in heads)] for k in shown]
+    sizes = ["Prompts / values", *(f"{cols[c]['prompts']:,} / {cols[c]['values']:,}" for c in heads)]
+
+    def flagged(column: str, k: str) -> str:
+        x = cols[column]["systems"].get(k)
+        return f"{x['clean_flagged'] / x['clean']:.1%} ({x['clean_flagged']})" if x else "-"
+
+    more = [[names[k], *(f"{x[m]:.3f}" for m in ("precision", "recall", "f1")), flagged("test", k), flagged("test_mixed", k)] for k in shown if (x := cols["test"]["systems"].get(k))]
+
+    def tests(column: str) -> list[list[str]]:
+        return [[f"{names[t['a']]} against {names[t['b']]}", f"{t['difference']:+.3f}", f"{t['d_95'][0]:+.3f} to {t['d_95'][1]:+.3f}",
+                 "yes" if t["p_holm"] < .05 else "no", "under .001" if t["p_holm"] < .001 else f"{t['p_holm']:.3f}"] for t in d["tests"] if t["column"] == column]
+
+    head = ["Comparison", "F1 difference", "95% interval", "Significant", "p (Holm)"]
+    missing = f"<p class=note><b>Not complete:</b> no answers yet for {', '.join(names[k] for k in d['missing'])}.</p>" if d["missing"] else ""
+    body = f"""<div class=row><div><h2>F1 of every configuration</h2><p class=note>Under each score: 95% bootstrap interval</p>{missing}{table(["Configuration", *heads.values()], [*matrix, sizes], {1, 2, 3, 4, 5}, {len(shown) - 1})}</div></div>
+<div class=row><div><h2>Precision, recall and false warnings on the test set</h2>{table(["Configuration", "Precision", "Recall", "F1", "Clean prompts flagged, test", "Clean prompts flagged, mixed"], more, {1, 2, 3, 4, 5}, {len(more) - 1})}</div></div>
+<div class=row><div><h2>Differences on the whole test set</h2>{table(head, tests("test"), {1, 2, 4})}</div></div>
+<div class=row><div><h2>Differences on the English prompts</h2>{table(head, tests("english"), {1, 2, 4})}</div></div>"""
+    return page("Ablation: what does each part add?", TITLE, body,
+                f"A value counts as correct only if its start, end and type are all exact; NIC and other ID numbers count as one type for every configuration. Differences: paired bootstrap, {d['rounds']:,} rounds, "
+                f"Holm correction over all {len(d['tests'])} comparisons; {2 * len(d['tests']) / (d['rounds'] + 1):.3f} is the smallest p this can show. Score limits were chosen on train or validate, never on test. English: AI4Privacy prompts that were held out from training; the other columns come from "
+                "the Sri Lankan test set, which has no English prompts. Configuration 8 of the methodology (implicit PII) was not built.")
+
+
 def main(argv: list[str] | None = None) -> int:
     only = set(sys.argv[1:] if argv is None else argv)
     out = data_root() / "results" / "report"
     out.mkdir(parents=True, exist_ok=True)
-    for name, build in (("1_eda", eda), ("2_preprocessing", preprocessing), ("3_results", results), ("4_final_test", final_test)):
+    for name, build in (("1_eda", eda), ("2_preprocessing", preprocessing), ("3_results", results), ("4_final_test", final_test), ("5_ablation", ablation)):
         if only and name not in only:
             continue
         Path(out / f"{name}.html").write_text(build(), encoding="utf-8")

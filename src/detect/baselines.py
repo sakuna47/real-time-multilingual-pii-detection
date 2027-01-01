@@ -33,7 +33,8 @@ from ..validate.refresh_test import require_frozen
 from .evaluate import prf
 
 FILES = {"train": "sri_lankan/train.jsonl", "validate": "sri_lankan/dev.jsonl", "validate_mixed": "sri_lankan_mixed/validate_mixed.jsonl",
-         "test": "sri_lankan/test.jsonl", "test_mixed": "sri_lankan_mixed/test_mixed.jsonl"}
+         "test": "sri_lankan/test.jsonl", "test_mixed": "sri_lankan_mixed/test_mixed.jsonl", "english_validate": "english_pii/validate.jsonl",
+         "english_lk_validate": "english_lk/validate.jsonl"}
 TUNE = 500                                                       # train prompts used to choose a tool's score limit
 GRID = (0.0, 0.1, 0.2, 0.3, 0.35, 0.4, 0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95)
 

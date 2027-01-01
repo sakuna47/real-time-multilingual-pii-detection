@@ -24,7 +24,8 @@ from .regex_engine import ENGINE_VERSION, Detection, detect
 ALONE = 0.9          # score limit of XLM-R without the merger, as reported by src/ner/report.py
 ALL_TYPES = (*XLMR_LABELS, "CREDIT_CARD", "VEHICLE_NUMBER")
 FILES = {"validate": "sri_lankan/dev.jsonl", "validate_mixed": "sri_lankan_mixed/validate_mixed.jsonl",
-         "test": "sri_lankan/test.jsonl", "test_mixed": "sri_lankan_mixed/test_mixed.jsonl"}
+         "test": "sri_lankan/test.jsonl", "test_mixed": "sri_lankan_mixed/test_mixed.jsonl", "english_validate": "english_pii/validate.jsonl",
+         "english_lk_validate": "english_lk/validate.jsonl", "test_english": "english_lk/test.jsonl"}
 
 
 def gold_all(rec: dict) -> list[tuple[int, int, str]]:

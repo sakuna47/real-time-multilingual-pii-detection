@@ -78,6 +78,8 @@ Token classifier for the 12 `XLMR_LABELS` (BIO, 25 classes) on `FacebookAI/xlm-r
 - `pack.py` + `notebooks/04_xlmr_training.ipynb`: training on a Colab GPU.
 - `src/sl_gen/mixed.py` puts PII and look-alike numbers into the same prompts (`splits/sri_lankan_mixed/`); `shortcut.py` checks
   whether a model reads the words around a number or only the style of the prompt.
+- `src/sl_gen/english_lk.py` writes English prompts with Sri Lankan details (`splits/english_lk/`) and joins them with all Sri Lankan training
+  prompts and 8,000 stage A prompts (`splits/english_mix/`, the training file of `xlmr_b4`). No LLM calls.
 - `errors.py` explains mistakes from saved predictions: wrong edges, wrong type, look-alike, not labelled; also word- and
   prompt-level accuracy and false-flag rate.
 
@@ -144,6 +146,9 @@ Loads `Detector` once and answers `GET /health` and `POST /detect` on 127.0.0.1:
   Since engine 2.1 / merger 1.1 regex also finds simple passwords (letters and digits) named by a password word; XLM-R's edges win where it finds the whole one.
 - All other types: XLM-R >= .85. An XLM-R answer of NIC, PHONE or EMAIL without a valid format is dropped.
 - `evaluate_merge.py` scores regex, XLM-R (limit .9) and the merger from saved predictions; it has no option for the test split.
+- `compare_models.py`: old against new XLM-R inside the whole detector on validate prompts, with a rule that was fixed before the training.
+- `ablation.py`: the configurations of the methodology chapter on five sets of prompts, with bootstrap intervals and paired tests, from saved answers.
+  It stops when its scores are not those of the final test. Merger 1.0: the password rule is left out.
 
 ## LLM layer (`src/llm`)
 
@@ -184,5 +189,5 @@ disk and is copied to Drive every 5 minutes by `src/common/colab.py`).
 
 ## Tests
 
-`tests/test_*.py` (276 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
+`tests/test_*.py` (294 tests, offline; `test_ner.py` is skipped without torch): record format, LLM layer (mock), benchmark, importers, Sri Lankan values,
 translation engine, validation/splits/negatives, L1 regex engine. Run with the venv Python; pytest is not installed.

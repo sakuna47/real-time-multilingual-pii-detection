@@ -3,6 +3,7 @@
     python -m src.validate.refresh_test             # shows what would change
     python -m src.validate.refresh_test --write     # changes test.jsonl and test_mixed.jsonl only
     python -m src.validate.refresh_test --freeze    # writes data/splits/test_freeze.json; --check compares with it
+    python -m src.validate.refresh_test --freeze-english   # the same for splits/english_lk/test.jsonl
 
 A new split run could move records or build other mixed prompts. This only replaces the labels of prompts that are already in test, so train
 and validate stay exactly as the model saw them. A mixed test prompt repeats a sentence of a test prompt: when the type of that value
@@ -23,6 +24,7 @@ from ..pii_data.manifest import write_manifest
 from ..pii_data.record import iter_jsonl, validate_record
 
 TEST, MIXED = Path("sri_lankan") / "test.jsonl", Path("sri_lankan_mixed") / "test_mixed.jsonl"
+ENGLISH, ENGLISH_LOCK = Path("english_lk") / "test.jsonl", Path("english_lk") / "test_freeze.json"     # a set of its own: the first freeze stays as it is
 KIND = ("label", "subtype")
 
 
@@ -74,6 +76,11 @@ def require_frozen(split: str) -> None:
     if not split.startswith("test"):
         return
     splits = data_root() / "splits"
+    if split == "test_english":
+        lock = splits / ENGLISH_LOCK
+        if not lock.exists() or json.loads(lock.read_text(encoding="utf-8"))["sha256"] != hashlib.sha256((splits / ENGLISH).read_bytes()).hexdigest():
+            raise SystemExit("test_english: the file is not frozen, or it changed since the freeze (src.validate.refresh_test --freeze-english)")
+        return
     frozen = splits / "test_freeze.json"
     if not frozen.exists() or json.loads(frozen.read_text(encoding="utf-8"))["sha256"] != digests(splits):
         raise SystemExit(f"{split}: the test files are not frozen, or they changed since the freeze (src.validate.refresh_test)")
@@ -87,10 +94,17 @@ def _save(path: Path, rows: list[dict]) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for flag in ("--write", "--freeze", "--check"):
+    for flag in ("--write", "--freeze", "--check", "--freeze-english"):
         ap.add_argument(flag, action="store_true")
     args, splits = ap.parse_args(argv), data_root() / "splits"
     frozen = splits / "test_freeze.json"
+    if args.freeze_english:
+        if (splits / ENGLISH_LOCK).exists():
+            require_frozen("test_english")
+        else:
+            (splits / ENGLISH_LOCK).write_text(json.dumps({"date": utc_now(), "sha256": hashlib.sha256((splits / ENGLISH).read_bytes()).hexdigest()}, indent=2), encoding="utf-8")
+        print("the English test file is frozen")
+        return 0
     if args.check:
         same = json.loads(frozen.read_text(encoding="utf-8"))["sha256"] == digests(splits)
         print("the test files are as frozen" if same else "THE TEST FILES CHANGED SINCE THE FREEZE")

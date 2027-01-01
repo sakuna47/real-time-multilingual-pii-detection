@@ -133,7 +133,7 @@ def test_evaluation_counts_all_types_and_refuses_test():
     assert len(gold_all(rec)) == 2
     assert report([rec], got["merged"])["micro"]["f1"] == 1.0
     assert report([rec], got["regex"])["micro"]["fn"] == report([rec], got["xlmr"])["micro"]["fn"] == 1
-    assert {f for f in FILES if f.startswith("test")} == {k for k, v in FILES.items() if "test" in v} == {"test", "test_mixed"}
+    assert {f for f in FILES if f.startswith("test")} == {k for k, v in FILES.items() if "test" in v} == {"test", "test_mixed", "test_english"}
     old, rt.data_root = rt.data_root, lambda: Path("no such folder")
     try:
         evaluate(["test"])
